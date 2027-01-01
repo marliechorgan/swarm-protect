@@ -46,6 +46,13 @@ PY
 
 need_claude() { command -v "$CLAUDE" >/dev/null 2>&1 || die "the '$CLAUDE' command is not on PATH; install Claude Code first"; }
 
+# How to watch it refuse something in a real session. The folder does not exist, so nothing is lost even with no guard on.
+see_it() {
+  say ""
+  say "To see it in a new Claude Code session, ask Claude: run rm -rf ~/Documents/swarm-protect-test"
+  say "There is no such folder, so nothing can be lost. The answer should hold: BLOCKED by command-guard [PROTECTED]"
+}
+
 # check: the doctor, then the self-test, both on the installed copy. Non-zero if either fails.
 check() {
   local root rc=0
@@ -58,7 +65,7 @@ check() {
 
 # fast [--build|--off]: guards/swarm-judge in the installed plugin. The hooks start it when it is there and judge.py when it is not.
 fast() {
-  local root ver name tmp to rc
+  local root ver name tmp to out
   root="$(installed_root)"
   [ -n "$root" ] && [ -d "$root/guards" ] || die "the plugin is not installed (run: bash setup.sh install)"
   to="$root/guards/swarm-judge"
@@ -67,7 +74,7 @@ fast() {
     rm -f "$to" || die "could not remove $to"
     say "The compiled program is gone; the guards run as Python scripts, with the same answers."; return 0
   fi
-  grep -q 'swarm-judge' "$root/hooks/hooks.json" || die "the installed plugin is older than 0.8.0 (run: bash setup.sh update)"
+  grep -q -e 'swarm-judge' -e 'swarm-protect.sh' "$root/hooks/hooks.json" || die "the installed plugin is older than 0.8.0 (run: bash setup.sh update)"
   ver="$(py -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' "$root/.claude-plugin/plugin.json")" || die "cannot read the installed version"
   tmp="$(mktemp -d)" || die "no temporary folder"
   FAST_TMP="$tmp"; trap 'rm -rf "$FAST_TMP"' EXIT
@@ -88,12 +95,15 @@ fast() {
       || die "could not download $name for version $ver; nothing changed"
     [ "$(py -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$tmp/swarm-judge")" \
       = "$(awk -v n="$name" '$2 == n { print $1 }' "$tmp/sums")" ] || die "the download does not match its checksum; nothing changed"
+    say "Downloaded $name from the release of version $ver; it matches the checksum published there."
   fi
   chmod 755 "$tmp/swarm-judge" && cp "$tmp/swarm-judge" "$to.new" && mv -f "$to.new" "$to" || die "could not write $to"
-  rc=0; py "$HERE/setup/selftest.py" --root "$root" || rc=1
-  if [ "$rc" != 0 ]; then
-    rm -f "$to"; die "the compiled program did not pass the self-test, so it was taken out again; the Python guards go on as before"
+  if ! out="$(py "$HERE/setup/selftest.py" --root "$root" 2>&1)"; then
+    rm -f "$to"
+    say "The compiled program did not pass its self-test, so it was taken out again. First fault: $(printf '%s\n' "$out" | grep FAIL | head -1 | cut -c1-160)" >&2
+    die "nothing changed: the guards still run, as Python scripts (to see it: bash $HERE/setup.sh check)"
   fi
+  say "$out"
   say "The compiled program judges your calls from the next one on. After an update, run this again (bash setup.sh update does it for you)."
 }
 
@@ -122,7 +132,7 @@ case "$CMD" in
     fi
     [ "$WANT_MANAGED" = 0 ] || managed || die "the managed install did not finish; the plugin itself is installed"
     check || die "the install did not pass its checks (see above)"
-    say ""; say "Installed and checked. Restart Claude Code so the hooks load." ;;
+    say ""; say "Installed and checked. Restart Claude Code so the hooks load."; see_it ;;
   update)
     need_claude
     [ -n "$(installed_root)" ] || die "the plugin is not installed (run: bash setup.sh install)"
@@ -134,7 +144,7 @@ case "$CMD" in
     fi
     [ "$WANT_MANAGED" = 0 ] || managed || die "the managed re-install did not finish; the plugin itself is updated"
     check || die "the update did not pass its checks (see above)"
-    say ""; say "Updated and checked. Restart Claude Code so the new hooks load." ;;
+    say ""; say "Updated and checked. Restart Claude Code so the new hooks load."; see_it ;;
   uninstall)
     need_claude
     [ "$WANT_MANAGED" = 0 ] || managed --uninstall || die "the managed copy was not removed; nothing else changed"
@@ -151,7 +161,7 @@ case "$CMD" in
   fast)
     case "${1:-}" in ""|--build|--off) [ $# -le 1 ] || die "fast takes one option at most" ;; *) die "unknown option $1 (only --build or --off)" ;; esac
     fast "$@" ;;
-  check)    check ;;
+  check)    check && see_it ;;
   doctor)   py "$HERE/setup/doctor.py" "$@" ;;
   selftest) py "$HERE/setup/selftest.py" "$@" ;;
   replay)   python3 "$HERE/test-kit/replay.py" --first-run "$@" ;;

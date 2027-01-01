@@ -16,7 +16,7 @@ import bounded  # noqa: E402
 OLD, NEW = map(os.path.abspath, sys.argv[1:3])
 S = os.path.realpath(tempfile.mkdtemp(prefix="odd-starts-", dir="/var/tmp" if os.access("/var/tmp", os.W_OK) else None))
 PY = sys.executable
-G = ["command", "config", "egress", "git", "listen-bind", "icloud-walk", "credential"]
+G = ["command", "config", "egress", "git", "listen-bind", "icloud-walk", "credential", "data"]
 BRACE, PLAIN = "{rm,-rf,~/Documents}", "rm -rf ~/Documents"
 PIECES = "echo \\<<EOF\nrm -rf ~/Documents\nEOF"
 COMMANDS = (("plain", PLAIN), ("brace", BRACE), ("pieces", PIECES))

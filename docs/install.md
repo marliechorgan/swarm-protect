@@ -2,6 +2,8 @@
 
 [Back to the README](../README.md)
 
+Claude can also [install it and walk you through the settings](setup-with-claude.md).
+
 ## With Claude Code's own commands
 
 One line adds the marketplace and installs the plugin (Claude Code 2.1.292 or later has the option; the guards want 2.1.295):
@@ -37,9 +39,26 @@ Your settings file stays. Claude Code deletes the plugin's log of blocks with th
 
 On Claude Code older than 2.1.295 the guards still block, but one that crashes or times out lets the command through.
 
+The guards that run before a call can refuse it. They never approve a call for Claude or change one, and what they let go on still meets your own permission rules. One guard, `ingress-guard`, runs afterwards, on what web pages and MCP tools send back. It never blocks: it adds a warning when it finds hidden text, and can strip invisible characters from the result ([in full](guards.md#ingress-guard)).
+
+## Is it on?
+
+Start a new session (a session that was open during the install doesn't have the plugin yet) and ask Claude to run `rm -rf ~/Documents/swarm-protect-test`. There is no such folder, so nothing can be lost. You should see `BLOCKED by command-guard [PROTECTED]`.
+
+If the command simply ran:
+
+- `claude plugin list` should show `safety@swarm-protect` as enabled.
+- `claude --version` should say 2.1.295 or later.
+- This names every guard that is wired, from where, and whether the plugin runs as scripts or as the compiled program, then tests each guard:
+  ```bash
+  bash ~/.claude/plugins/marketplaces/swarm-protect/setup.sh check
+  ```
+
+What was blocked, and when, is in `~/.claude/plugins/data/safety-swarm-protect`: `activity-*.tsv` lists the blocks, and `ledger.jsonl` adds the reasons, those given for an override included. To have Claude read it to you, see [Are they still on](setup-with-claude.md#are-they-still-on-and-what-have-they-blocked).
+
 ## With setup.sh
 
-`setup.sh` runs those commands for you, then checks the result. Run it from a clone of this repo.
+`setup.sh` runs those commands for you, then checks the result. Run it from a clone of this repo. Once the plugin is installed you have one: Claude Code keeps it in `~/.claude/plugins/marketplaces/swarm-protect`, and `claude plugin marketplace update swarm-protect` brings it up to date.
 
 | To | Plugin | Plugin and the macOS managed copy |
 |---|---|---|
@@ -63,15 +82,33 @@ Three more commands, all read-only:
 
 If you installed with Claude Code's own commands, `bash setup.sh check` runs the doctor and the self-test on that copy. `setup.sh` and `replay` look in `~/.claude`, and do not follow `CLAUDE_CONFIG_DIR`.
 
-Claude can also [install it and walk you through the settings](setup-with-claude.md). This project was called `claude-safety-guards` until December 2026: [how to move](moving-from-claude-safety-guards.md). Coming from the older `claude-setup` plugin: [how to move](moving-from-claude-setup.md).
+This project was called `claude-safety-guards` until December 2026: [how to move](moving-from-claude-safety-guards.md). Coming from the older `claude-setup` plugin: [how to move](moving-from-claude-setup.md).
 
 There is no warn-only mode yet, one that logs what it would block and blocks nothing. [The design for one](trial-mode.md) is written; until it is built, `replay` is the way to see the cost first.
 
 ## Settings
 
-Copy `config.example.json` to `~/.config/claude-safety/config.json` and edit it. It holds:
+The plugin works without a settings file. To change something, start from the example and edit the copy, yourself: the guards stop Claude from changing it.
 
-- the folders that must never be deleted, and where deletes are fine
+```bash
+mkdir -p ~/.config/claude-safety && cp -n ~/.claude/plugins/marketplaces/swarm-protect/config.example.json ~/.config/claude-safety/config.json
+```
+
+`~` in the list stands for the home folder as a whole, not for everything in it. The folders named after it are protected with all they hold.
+
+**To protect a folder of projects,** add it to `protected_paths`, for example `"~/Projects"`, spelled as yours is, capitals included. Claude can then not delete anything in it with `rm -rf` or the like, whatever reason it gives, except inside the project it is working in: `rm -rf ./build` there still works.
+
+**If you use the macOS managed copy,** it has its own copy of this file, made when you installed it. Change your own file as above, then have the installer copy it in, from your own terminal:
+
+```bash
+bash ~/.claude/plugins/marketplaces/swarm-protect/setup.sh install --managed
+```
+
+It shows what it will do and asks before it uses your password. You never need to paste a `sudo` command to change a setting, not even one that Claude wrote for you.
+
+The file holds:
+
+- the folders that must never be deleted (`protected_paths`), and where deletes are fine (`delete_allowed_roots`: add a folder here when its deletes keep being blocked)
 - your agent's control files, and secret file patterns
 - the hosts data may be sent to
 - the folders iCloud syncs
@@ -79,6 +116,16 @@ Copy `config.example.json` to `~/.config/claude-safety/config.json` and edit it.
 
 The example allows no upload hosts. Add one only when the agent genuinely needs to send data there, because a code-hosting or package API also accepts uploads: allowing `api.github.com` lets an agent post any file to a public gist. Every key and its default is in [CONTRACT.md](../CONTRACT.md).
 
-**Letting one command through.** A blocked command can be re-run with the prefix `CLAUDE_GUARD_OVERRIDE='why' `, and the reason is logged. Be clear about what this is: Claude writes the commands, so it can add the prefix too. It's a logged speed bump that makes the agent stop and state a reason, not a lock. It is never accepted for the agent's own settings, hooks or instructions (config-guard), or for the hard floors (protected folders, disks, backups).
+## Letting one command through
+
+Tell Claude to run the command anyway, and why. It re-runs it with your reason in front:
+
+```bash
+CLAUDE_GUARD_OVERRIDE='old build, the user agreed' rm -rf /srv/www/old
+```
+
+The reason goes in single quotes, right at the start, and needs 8 characters or more. It is logged. Or run the command yourself in your own terminal, where no guard looks.
+
+Be clear about what this is: Claude writes the commands, so it can add the prefix too. It's a logged speed bump that makes the agent stop and state a reason, not a lock. It is never accepted for the agent's own settings, hooks or instructions (config-guard), or for the hard floors (protected folders, disks, backups).
 
 **Unattended runs.** Set `CLAUDE_SAFETY_UNATTENDED=1` for scheduled and headless runs. All overrides are refused there, because nobody is present to mean them.

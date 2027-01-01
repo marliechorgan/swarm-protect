@@ -24,6 +24,7 @@
 #                        branch's own commits are cut loose
 #   ref-delete           git update-ref -d
 #   history-rewrite      git filter-branch, git filter-repo
+#   saved-alias          git config alias.NAME with one of the above as its command
 # It sees through git -C <dir>, -c key=val (including aliases defined with -c or
 # GIT_CONFIG_* variables), env prefixes, sudo/env/xargs wrappers (-I{}, -I %, -i, --replace,
 # -J %), chains, pipes, subshells, sh -c and eval, and dequotes words the way the shell does, so
@@ -1101,6 +1102,8 @@ MESSAGES = {
                      "if NAME exists; to move an existing branch, merge or push its commits first."),
     "ref-delete": ("`git update-ref -d` deletes a ref directly, skipping every safety check.",
                    "use `git branch -d` or `git tag -d` after confirming the commits are reachable elsewhere."),
+    "saved-alias": ("this saves a git command that destroys work under another name, which runs it later unseen.",
+                    "leave the alias out. If the user wants it, they can add it themselves."),
     "history-rewrite": ("this rewrites commits across the history; the old commits survive only in reflogs "
                         "and backups.",
                         "ask the user first. They can run it themselves on a fresh clone, after the work is "
@@ -1343,7 +1346,25 @@ def judge_git(env, words, cwd, depth=0, moved=False):
             hit = find(alias[1:], cwd, depth + 1)
             return hit[0] if hit else None
         return judge_git(env, words[:i] + shlex.split(alias) + args, cwd, depth + 1, moved)
+    saved = saved_alias(args) if sub == "config" and depth < 3 else ""
+    if saved:
+        try:
+            hit = find(saved[1:], cwd, depth + 1) if saved[0] == "!" else \
+                judge_git({}, words[:1] + shlex.split(saved), cwd, depth + 1, moved)
+        except ValueError:
+            hit = None                      # git cannot split it either
+        return "saved-alias" if hit else None
     return judge(sub, args, config, cwd)
+
+
+def saved_alias(args):
+    """The command that `git config alias.NAME COMMAND` saves under another name, or "": it reads or takes out."""
+    for k, a in enumerate(args):
+        if a.startswith(("--get", "--unset")) or (not k and a in ("get", "unset")):
+            return ""
+        if a.lower().startswith("alias."):
+            return args[k + 1].strip() if k + 1 < len(args) else ""
+    return ""
 
 
 def picks(words):

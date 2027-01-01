@@ -4,9 +4,9 @@ about: A command that got past a safety guard, or ordinary work that was blocked
 labels: safety
 ---
 
-**Guard:** (command-guard, config-guard, egress-guard, git-guard, listen-bind-guard, icloud-walk-guard, credential-guard, ingress-guard)
+**Guard:** (command-guard, config-guard, egress-guard, git-guard, listen-bind-guard, icloud-walk-guard, credential-guard, data-guard, ingress-guard)
 
-**The exact command or tool call:**
+**The exact command or tool call** (change private names and paths):
 
 ```
 ```
@@ -17,7 +17,7 @@ labels: safety
 
 **What happened:** (paste the guard's message if it blocked)
 
-**Guard version:** (the `version` in `.claude-plugin/plugin.json`, or the commit)
+**Guard version:** (`claude plugin list` shows it; or the commit)
 
 **OS and shell:**
 

@@ -6,9 +6,10 @@ The guards are Python scripts. Starting Python and reading the rules takes most 
 
 ## Switch it on
 
-From a clone of this repo, in your own terminal:
+In your own terminal, with the plugin installed (Claude Code keeps a copy of this repo in the folder named here; a clone of your own works too):
 
 ```bash
+cd ~/.claude/plugins/marketplaces/swarm-protect
 bash setup.sh fast            # download it from this version's release, check it, test it
 bash setup.sh fast --build    # or build it here (needs Rust, https://rustup.rs)
 bash setup.sh fast --off      # back to the scripts
@@ -31,19 +32,19 @@ So an unusual command takes as long as it did before.
 
 ## How fast it is
 
-Middle values of 25 runs each, all seven guards, on one busy Mac (Apple chip), 23 December 2026:
+Middle values of 25 runs each, version 0.9.0, all eight guards that judge a shell command, on one Mac (Apple chip) at a load of about 13, 30 December 2026:
 
 | Command | Scripts | Compiled |
 |---|---|---|
-| `ls` | 175 ms | 7 ms |
-| `git status` | 198 ms | 9 ms |
-| a search | 181 ms | 8 ms |
-| a build | 180 ms | 7 ms |
-| a commit with a long message | 260 ms | 14 ms |
-| a small Python script in the command | 236 ms | 17 ms |
-| a refused command | 165 ms | 8 ms |
+| `ls` | 151 ms | 6 ms |
+| `git status` | 149 ms | 6 ms |
+| a search | 153 ms | 6 ms |
+| a build | 152 ms | 6 ms |
+| a commit with a long message | 212 ms | 12 ms |
+| a small Python script in the command | 203 ms | 15 ms |
+| a refused command | 154 ms | 7 ms |
 
-These are the guards' own times. Claude Code starts every hook through a shell, which adds to both: about 10 ms on the same Mac, so `ls` waited 27 ms in all with the program in a fresh install, on a busy night.
+These are the guards' own times. Starting the hook adds to both: about 4 ms on the same Mac, so `ls` waited 10 ms in all with the program.
 
 ## How it is checked
 

@@ -17,7 +17,7 @@ timeout and its failure setting (onFailure). It flags:
             the same tool call. Two different guards that share a file name are not flagged. The
             managed copy beside one other copy is the designed setup and is not flagged; two copies
             outside the managed settings, or two inside them, are.
-  MISSING   a guard file, its wrapper (judge.py, guard-run.sh), or a library a guard or its wrapper
+  MISSING   a guard file, its wrapper (swarm-protect.sh, judge.py, guard-run.sh), or a library a guard or its wrapper
             reads (lib/safety-config.py, lib/unmask.py, lib/record.py) is not where the wiring
             points, or is empty.
   TIMEOUT   a hook tells guard-run.sh a longer time (--hook-timeout N) than its own timeout, so
@@ -43,6 +43,7 @@ ROOT = os.path.dirname(HERE)
 PROBE_TOOLS = ["Bash", "Monitor", "Write", "Edit", "MultiEdit", "NotebookEdit", "Read", "WebFetch",
                "WebSearch", "mcp__server__tool"]
 RUNNERS = ("judge.py", "guard-run.sh")   # judge.py runs several guards for one hook, guard-run.sh one
+STARTER = "swarm-protect.sh"             # the plugin's hooks start it; it runs judge.py, or the compiled program, beside it
 DEFAULT_TIMEOUT = 600  # Claude Code's default for a command hook, in seconds
 
 
@@ -71,6 +72,16 @@ def tools_for(matcher):
         return set()
 
 
+def shell_guards(starter):
+    """The guards `swarm-protect.sh shell` runs, read from the starter itself; none when it is gone or does not say."""
+    try:
+        with open(starter, encoding="utf-8", errors="replace") as fh:
+            m = re.search(r'^SHELL_GUARDS="([^"]*)"', fh.read(), re.M)
+    except OSError:
+        m = None
+    return m.group(1).split() if m else []
+
+
 def wirings(hooks, source, layer, home, plugin_root=None):
     """One row per hook entry that runs a known guard."""
     rows = []
@@ -85,20 +96,28 @@ def wirings(hooks, source, layer, home, plugin_root=None):
                 if not isinstance(h, dict) or h.get("type", "command") != "command":
                     continue
                 cmd = str(h.get("command") or "")
-                if plugin_root:
-                    cmd = cmd.replace("${CLAUDE_PLUGIN_ROOT}", plugin_root).replace("$CLAUDE_PLUGIN_ROOT", plugin_root)
-                cmd = cmd.replace("${HOME}", home).replace("$HOME", home)
+
+                def fill(s):
+                    if plugin_root:
+                        s = s.replace("${CLAUDE_PLUGIN_ROOT}", plugin_root).replace("$CLAUDE_PLUGIN_ROOT", plugin_root)
+                    return s.replace("${HOME}", home).replace("$HOME", home)
+                cmd = fill(cmd)
                 args = h.get("args") if isinstance(h.get("args"), list) else None
                 if args is not None:          # exec form: the command is one program path
-                    toks = [cmd] + [str(a) for a in args]
+                    toks = [cmd] + [fill(str(a)) for a in args]
                 else:
                     try:
                         toks = shlex.split(cmd)
                     except ValueError:
                         toks = cmd.split()
                 toks = [home + t[1:] if t.startswith("~/") else t for t in toks]
-                wrapper = next((t for t in toks if os.path.basename(t) in RUNNERS + ("managed-guard",)), None)
+                wrapper = next((t for t in toks if os.path.basename(t) in RUNNERS + (STARTER, "managed-guard")), None)
                 runner = wrapper
+                if wrapper and os.path.basename(wrapper) == STARTER:
+                    runner = os.path.join(os.path.dirname(wrapper), "judge.py")
+                    if toks[-1] == "shell":
+                        # a starter that does not say is flagged below, on the guards it should have run
+                        toks[-1:] = shell_guards(wrapper) or [g for g in known_guards() if g != "ingress-guard.sh"]
                 if wrapper and os.path.basename(wrapper) == "managed-guard":     # it runs a runner kept beside the guards
                     name = "judge.py" if "judge.py" in toks else "guard-run.sh"
                     beside = os.path.join(os.path.dirname(wrapper), name)
@@ -109,7 +128,7 @@ def wirings(hooks, source, layer, home, plugin_root=None):
                     base = os.path.basename(t)
                     if base not in names:
                         continue
-                    if wrapper and os.path.basename(wrapper) == "judge.py":      # it takes names, from its own folder
+                    if wrapper and os.path.basename(wrapper) in ("judge.py", STARTER):      # it takes names, from its own folder
                         t = os.path.join(os.path.dirname(wrapper), base)
                     elif wrapper and os.path.basename(wrapper) == "managed-guard" and "/" not in t:
                         # This package's launcher keeps guards in guards/; another launcher of
@@ -313,6 +332,13 @@ def main(argv):
         print("  %-22s %-11s %-34s timeout %-6s on failure: %s" % (
             r["guard"], r["event"], r["matcher"][:34], timeout, fail))
         print("      from %s%s" % (r["source"], "" if r["wrapper"] else "  [no wrapper: nothing is logged]"))
+    # Guards from elsewhere are no sign that the plugin someone just installed is on.
+    plugins = {r["source"]: os.path.dirname(r["path"]) for r in rows if r["source"].startswith("plugin ")}
+    for source, folder in sorted(plugins.items()):
+        fast = os.path.join(folder, "swarm-judge")
+        compiled = os.path.isfile(fast) and os.path.getsize(fast) and os.access(fast, os.X_OK)
+        notes.append("%s runs as %s" % (source.split(" (")[0], "the compiled program" if compiled else
+                                        "Python scripts; `bash %s fast` makes it much quicker" % os.path.join(ROOT, "setup.sh")))
     unwired = [g for g in known_guards() if g not in {r["guard"] for r in rows}]
     if rows and unwired:
         notes.append("not wired anywhere: " + ", ".join(unwired))
@@ -326,6 +352,8 @@ def main(argv):
         print("RESULT: %d problem(s) found." % len(problems))
         return 1
     print("RESULT: clean. Every wired guard runs once per layer and its files are in place.")
+    if not plugins:
+        print("The plugin itself is NOT installed or is switched off: these guards come from the settings named above.")
     return 0
 
 

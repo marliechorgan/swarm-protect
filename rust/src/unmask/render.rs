@@ -743,6 +743,17 @@ fn array_body(ctx: &mut Ctx, env: &mut Env, inner: &C) -> R<Option<Vec<Word>>> {
     Ok(Some(elems))
 }
 
+/// The variables that say which database or Docker project a command acts on: data-guard reads them.
+const DATA_NAMES: [&str; 15] = [
+    "DATABASE_URL", "DATABASE_URI", "DB_URL", "DB_DATABASE", "DIRECT_URL", "FLYWAY_URL", "GOOSE_DBSTRING", "PGDATABASE",
+    "RAILS_ENV", "RACK_ENV", "MIX_ENV", "NODE_ENV", "APP_ENV", "COMPOSE_PROJECT_NAME", "COMPOSE_FILE",
+];
+
+/// Whether NAME=value in front of a command is kept in its plain spelling.
+fn stays(name: &str) -> bool {
+    name.starts_with("CLAUDE_") || DATA_NAMES.contains(&name) || crate::perl::env_named(name)
+}
+
 fn r_simple(ctx: &mut Ctx, env: &mut Env, assigns: &[String], words: &[String], redirs: &[Redir], stdin: Stdin) -> R<String> {
     ctx.tick(3)?;
     if words.is_empty() {
@@ -772,7 +783,7 @@ fn r_simple(ctx: &mut Ctx, env: &mut Env, assigns: &[String], words: &[String], 
     for a in assigns {
         let (name, value, sp) = do_assign(ctx, env, a, false)?;
         let Some(name) = name else { continue };
-        if name.starts_with("CLAUDE_") || crate::perl::env_named(&name) {
+        if stays(&name) {
             kept.push(sp);
         }
         pre.insert(name, value);
@@ -891,7 +902,7 @@ fn run_argv(ctx: &mut Ctx, env: &mut Env, mut argv: Vec<Word>, info: Run) -> R<S
         }
         for a in aidx {
             let nm = vals[a].split('=').next().unwrap_or("");
-            if nm.starts_with("CLAUDE_") || crate::perl::env_named(nm) {
+            if stays(nm) {
                 kept.push(spell(&argv[a]));
             }
             if let Some(sa) = split_assign(&vals[a]) {

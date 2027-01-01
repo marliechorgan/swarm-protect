@@ -57,7 +57,7 @@ Every guard in this plugin follows this contract, so the wrapper, the tests and 
 
 ## One program for several guards
 
-`guards/judge.py` judges one call with every guard named in the hook, in one program. The shipped hooks before a call run it; `guards/guard-run.sh` runs one guard, still serves the hook after a web call, and still works for a hook wired by hand. This section says what `judge.py` does; where it says nothing, it does what the rest of this contract says of the wrapper.
+`guards/judge.py` judges one call with every guard named in the hook, in one program. The shipped hooks before a call run it, through `guards/swarm-protect.sh`, which starts the compiled program instead when there is one; `guards/guard-run.sh` runs one guard, still serves the hook after a web call, and still works for a hook wired by hand. This section says what `judge.py` does; where it says nothing, it does what the rest of this contract says of the wrapper.
 
 ```bash
 python3 -I -S guards/judge.py command-guard.sh git-guard.sh < payload
@@ -107,7 +107,7 @@ If the settings reader or the settings file changes or goes away while a call is
 
 ## Override and unattended mode
 
-- A person can let one blocked command through by prefixing it with `CLAUDE_GUARD_OVERRIDE='<reason>' `. The guard records the reason. **Overrides are refused in unattended mode**, because nobody is there to mean it.
+- A person can let one blocked command through by prefixing it with `CLAUDE_GUARD_OVERRIDE='<reason>' `. The guard records the reason. `command-guard` takes only a reason of 8 characters or more in single quotes, and says so when one is refused. **Overrides are refused in unattended mode**, because nobody is there to mean it.
 - Set `CLAUDE_SAFETY_UNATTENDED=1` in the environment of scheduled or headless runs. Guards may apply stricter rules then.
 
 ## Logging
@@ -121,7 +121,7 @@ Every call also gets one row in a daily `calls-YYYY-MM-DD.jsonl`, whatever the v
 | `ts`, `guard`, `rc`, `tool`, `cwd`, `unattended` | As in `ledger.jsonl` |
 | `outcome` | `allow`, `block` (a guard's own reason), `refuse-time` (a `[TOO_COMPLEX]` refusal, the guard's or the wrapper's, for want of time or for size; one for a text that could not be read is a `block` of that class), `refuse-integrity` (guard missing or damaged, no payload, a payload over 10 MB, library incomplete, the call's temporary folder or the settings gone during the call), `ask`, `break`, or `stopped` (the wrapper was ended by `TERM`, `HUP` or `INT`, as a hook stopped at its timeout may be; how Claude Code stops one is not documented, and a `SIGKILL` cannot be recorded) |
 | `class` | The bracketed class of the reason (`DELETE`, `TOO_COMPLEX`, ...) when the outcome is not `allow` or `stopped` |
-| `session_id`, `tool_use_id`, `event` | From the hook payload, so a row can be joined to the session's transcript and the seven guards' rows for one call grouped |
+| `session_id`, `tool_use_id`, `event` | From the hook payload, so a row can be joined to the session's transcript and the guards' rows for one call grouped |
 | `version`, `copy`, `guard_sha` | The release (`plugin.json`, or the `VERSION` file the managed installer writes), `plugin` or `managed`, and the first 12 hex digits of the SHA-256 of the guard file |
 | `second_look` | `skipped` (no disguise shape), `not-needed` (the first run decided), `nothing` (no plain spelling), `judged`, `refused` (out of time, stopped, or the library gave up or is damaged), `broke` |
 | `ms` | Milliseconds: `first` (the guard's first run), `library_wait` (waiting for the library after it), `second` (the second run), `total` |

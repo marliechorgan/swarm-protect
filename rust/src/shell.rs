@@ -122,6 +122,10 @@ pub fn lex_words(text: &str, out: &mut Vec<Vec<String>>) -> Result<(), Fail> {
 pub const SHELLS: [&str; 5] = ["bash", "sh", "zsh", "dash", "ksh"];
 const KEYWORDS: [&str; 12] = ["if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "time", "coproc"];
 
+pub fn keyword(w: &str) -> bool {
+    KEYWORDS.contains(&w)
+}
+
 pub fn is_name(s: &str) -> bool {
     let b = s.as_bytes();
     !b.is_empty() && (b[0].is_ascii_alphabetic() || b[0] == b'_') && b.iter().all(|&c| c.is_ascii_alphanumeric() || c == b'_')

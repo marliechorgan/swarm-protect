@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.9.0
+
+**In short: a harmless way to see it work in your first minute, refusals you can read on the screen, and a new guard against wiping a database.**
+
+**New**
+
+- **`data-guard` refuses commands that wipe a database, or the Docker volumes one lives in**: `prisma migrate reset`, `artisan migrate:fresh`, `rails db:reset`, `supabase db reset`, `dropdb`, `DROP DATABASE` through `psql` or `mysql`, `docker compose down -v`, `docker volume prune` and the like. A local database counts. One that the command names as a throwaway (`app_test`, `ci-42`) is left alone, where that name really reaches the tool. [In full](docs/guards.md#data-guard), and [what it does not see](docs/limits.md#database-resets).
+- **A way to see it work, on the first page:** ask Claude to run `rm -rf ~/Documents/swarm-protect-test`, a folder that doesn't exist, and look for `BLOCKED by command-guard`. `setup.sh install`, `update` and `check` end with the same line.
+
+**Newly refused by the guards that were there**
+
+- **`git-guard`: saving a command that destroys work as an alias**, `git config alias.wipe 'reset --hard'` or `'!git push --force'`. `git wipe` would run it later, unseen. Harmless aliases, and reading or removing one, are allowed. [What is not seen](docs/limits.md#git-aliases-and-a-reset-with-nothing-to-lose).
+- **`listen-bind-guard`: `0` as an address**, `vite --host 0` or `HOST=0`, which is `0.0.0.0` written short.
+
+**No longer refused**
+
+- `python3 -m http.server 8000 -b127.0.0.1`, with the address written against the `-b`.
+
+**On the [three outside benchmarks](docs/scoreboard.md)** this version stops 143 of 264 harmful commands, 11 more than 0.8.0, and still blocks 4 of 147 harmless ones. The scoreboard's own rows are those of 0.5.0.
+
+**Easier to start with** (from watching newcomers install 0.8.0 from the page alone)
+
+- **Installing no longer brings up "A hook may approve or rewrite every Bash call before you're asked".** Claude Code 2.1.358 says that of a hook it cannot read. The hooks now start a small file, `guards/swarm-protect.sh`, which it can. The guards that run before a call never approved or changed one, before or now.
+- **You can see on the screen what was refused, and by which guard.** Claude Code shows a person about the first 200 characters of a refusal, and the hook's own command comes first. That command was some 400 characters of shell code, so nothing of the reason was left. It is one short line now.
+- **`setup.sh` needs no clone of your own** once the plugin is installed: `bash ~/.claude/plugins/marketplaces/swarm-protect/setup.sh fast`.
+- **An override whose reason is too short, or in double quotes, says so.** It used to get the same refusal again. The pages gave `'why'` as the example, which `command-guard` never took.
+- `setup.sh doctor` says when the guards it found are not the plugin's, and whether the plugin runs as scripts or as the compiled program. `setup.sh fast` says what it downloaded and that the checksum matched.
+- A compiled program that fails its self-test is taken out with one plain message. It used to say "Do not rely on this install" and, in the next line, that the guards went on as before.
+- The pages say how to check that it is on, how to protect a folder of projects, how to let one command through, where to report a wrong block, and, near the top, that Claude can set it up for you.
+- **The pages no longer say that the plugin only refuses.** That holds for the guards that run before a call. `ingress-guard`, which reads what web pages and MCP tools send back, never blocks, but adds a warning when it finds hidden text and can strip invisible characters from the result. It did so before too; [now it is written down](docs/guards.md#ingress-guard).
+- **Changing a setting of the macOS managed copy needs no `sudo` line.** The pages gave no way, and a newcomer's Claude wrote a long one to paste. Change your own `config.json`, then run `setup.sh install --managed`: [Settings](docs/install.md#settings).
+- When Claude sets it up for you it is told to count the settings that are there already, and not to show private folder names and hosts.
+- The try-first line puts its copy in `~/swarm-protect-try`, and no longer in whatever folder you happen to be in.
+
+**Changed**
+
+- The plugin's hooks run in exec form (`command` and `args`). **If you use `setup.sh` from a clone of your own, pull it before you update:** the `doctor` of 0.8.0 does not read the new form and reports the guards as missing.
+
+- The plain spelling of a command keeps the variables that say which database or Docker project it acts on (`DATABASE_URL`, `RAILS_ENV`, `COMPOSE_PROJECT_NAME` and 12 more), as it already kept `CLAUDE_*`.
+
 ## 0.8.0
 
 **In short: the guards also come as one compiled program, many times faster, and shell commands inside python, node, ruby, perl and php programs are judged line by line.**

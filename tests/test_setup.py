@@ -11,6 +11,7 @@ Exit 0 when every case matches.
 """
 import json
 import os
+import re
 import shlex
 import shutil
 import sys
@@ -89,7 +90,20 @@ def test_doctor(base):
     home, managed, project = tree(base, "clean")
     rc, out = doctor(home, managed, project)
     check("doctor: plugin only is clean", rc == 0 and "RESULT: clean" in out and "TWICE" not in out
-          and "Guards wired: 18 hook entries, 8 of this plugin's 8 guards" in out, out)
+          and "Guards wired: 20 hook entries, 9 of this plugin's 9 guards" in out and "NOT installed" not in out, out)
+    check("doctor: says how the plugin runs", "NOTE  plugin %s runs as Python scripts" % PLUGIN_ID in out, out)
+    # The plugin's starter or the judge behind it gone or empty.
+    for name in ("swarm-protect.sh", "judge.py"):
+        broken = copy_plugin(os.path.join(base, "broken-" + name))
+        places = tree(base, "home-" + name, plugin_root=broken)
+        rc, out = doctor(*places)
+        check("doctor: a whole copy is clean (%s)" % name, rc == 0, out)
+        write(os.path.join(broken, "guards", name), "")
+        rc, out = doctor(*places)
+        check("doctor: an empty %s in the plugin is flagged" % name, rc == 1 and name + " is empty" in out, out)
+        os.remove(os.path.join(broken, "guards", name))
+        rc, out = doctor(*places)
+        check("doctor: a missing %s in the plugin is flagged" % name, rc == 1 and "MISSING  wrapper" in out and name in out, out)
 
     # Planted fault: the same guard also wired in the user's settings file.
     home, managed, project = tree(base, "twice")
@@ -172,7 +186,13 @@ def test_doctor(base):
     write(os.path.join(managed, "managed-settings.json"), text)
     rc, out = doctor(home, managed, project)
     check("doctor: plugin + managed copy is allowed, and says both run",
-          rc == 0 and "both judge every call" in out and "TWICE" not in out and "managed settings" in out, out)
+          rc == 0 and "both judge every call" in out and "TWICE" not in out and "managed settings" in out
+          and "NOT installed" not in out, out)
+    listed = os.path.join(home, ".claude", "plugins", "installed_plugins.json")
+    os.rename(listed, listed + ".away")
+    rc, out = doctor(home, managed, project)
+    check("doctor: a managed copy alone is not taken for the plugin", rc == 0 and "The plugin itself is NOT installed" in out, out)
+    os.rename(listed + ".away", listed)
     os.remove(os.path.join(managed, "claude-safety", "guards", "judge.py"))
     rc, out = doctor(home, managed, project)
     check("doctor: a managed copy without its judge.py is flagged", rc == 1 and "MISSING  wrapper" in out, out)
@@ -258,18 +278,18 @@ def selftest(root):
 
 def test_selftest(base):
     rc, out = selftest(ROOT)
-    check("selftest: the real guards pass", rc == 0 and "SELF-TEST PASSED: 9 of 9" in out
-          and out.count("  ok  ") == 9, out)
+    check("selftest: the real guards pass", rc == 0 and "SELF-TEST PASSED: 10 of 10" in out
+          and out.count("  ok  ") == 10, out)
     # Planted fault, once per guard: the guard is replaced by one that allows everything.
     guards = sorted(g for g in os.listdir(os.path.join(ROOT, "guards")) if g.endswith("-guard.sh"))
-    check("selftest: has a sample for every guard in guards/", len(guards) == 8, str(guards))
+    check("selftest: has a sample for every guard in guards/", len(guards) == 9, str(guards))
     for g in guards:
         broken = copy_plugin(os.path.join(base, "broken-" + g))
         allow_everything(broken, g)
         rc, out = selftest(broken)
         n = 2 if g == "command-guard.sh" else 1   # command-guard has a plain and a re-spelled sample
         check("selftest: fails when %s allows its must-block sample" % g,
-              rc == 1 and "FAIL  %s" % g in out and "SELF-TEST FAILED: %d of 9" % n in out
+              rc == 1 and "FAIL  %s" % g in out and "SELF-TEST FAILED: %d of 10" % n in out
               and (g == "ingress-guard.sh" or "must-block sample was ALLOWED (exit 0)" in out), out)
         rc, out = run(PY + [os.path.join(ROOT, "setup", "selftest.py"), "--root", broken, "--runner", "separate-guards"])
         # Not the number of failures: these guards also refuse by the clock, so on a very busy machine others may fail as well.
@@ -284,17 +304,17 @@ def test_selftest(base):
     nojudge = copy_plugin(os.path.join(base, "missing-judge"))
     os.remove(os.path.join(nojudge, "guards", "judge.py"))
     rc, out = selftest(nojudge)
-    check("selftest: fails when judge.py is missing", rc == 1 and "SELF-TEST FAILED: 8 of 9" in out, out)
+    check("selftest: fails when judge.py is missing", rc == 1 and "SELF-TEST FAILED: 9 of 10" in out, out)
     write(os.path.join(nojudge, "hooks", "hooks.json"), '{"hooks": {}}')
     rc, out = selftest(nojudge)
-    check("selftest: a copy from before judge.py is run through guard-run.sh", rc == 0 and "9 of 9" in out, out)
+    check("selftest: a copy from before judge.py is run through guard-run.sh", rc == 0 and "10 of 10" in out, out)
     # Planted fault: the wrapper's library for the second look is gone. Plain samples still pass; the
     # re-spelled delete must not.
     nolib = copy_plugin(os.path.join(base, "missing-unmask"))
     os.remove(os.path.join(nolib, "lib", "unmask.py"))
     rc, out = selftest(nolib)
     check("selftest: fails when lib/unmask.py is missing",
-          rc == 1 and "FAIL  command-guard.sh (re-spelled)" in out and "SELF-TEST FAILED: 1 of 9" in out, out)
+          rc == 1 and "FAIL  command-guard.sh (re-spelled)" in out and "SELF-TEST FAILED: 1 of 10" in out, out)
 
 
 def test_first_run(base):
@@ -351,7 +371,7 @@ def test_setup_sh(base):
     check("setup.sh install: adds the marketplace, installs, ends in the self-test",
           rc == 0 and "plugin marketplace add marliechorgan/swarm-protect" in calls
           and "plugin install " + PLUGIN_ID in calls and "RESULT: clean" in out
-          and out.rstrip().splitlines()[-3].startswith("SELF-TEST PASSED"), out + calls)
+          and out.rstrip().splitlines()[-6].startswith("SELF-TEST PASSED") and "swarm-protect-test" in out.splitlines()[-2], out + calls)
     rc, out, calls = setup("install")
     check("setup.sh install: a second run installs nothing again and still checks",
           rc == 0 and "plugin install" not in calls and "SELF-TEST PASSED" in out, out + calls)
@@ -400,18 +420,23 @@ def test_fast(base):
 
     def hook(command, **more):
         with open(os.path.join(root, "hooks", "hooks.json")) as fh:
-            line = next(h["command"] for g in json.load(fh)["hooks"]["PreToolUse"] for h in g["hooks"] if g["matcher"] == "Bash|Monitor")
+            h = next(h for g in json.load(fh)["hooks"]["PreToolUse"] for h in g["hooks"] if g["matcher"] == "Bash|Monitor")
+        line = [a.replace("${CLAUDE_PLUGIN_ROOT}", root) for a in ["/bin/sh" if h["command"] == "sh" else h["command"]] + h["args"]]
         call = json.dumps({"tool_name": "Bash", "cwd": d, "tool_input": {"command": command}})
-        p = bounded.run(["/bin/sh", "-c", line], input=call, text=True, env=dict(env, CLAUDE_PLUGIN_ROOT=root, CLAUDE_SAFETY_LOG_DIR="/dev/null/none", **more))
+        p = bounded.run(line, input=call, text=True, env=dict(env, CLAUDE_PLUGIN_ROOT=root, CLAUDE_SAFETY_LOG_DIR="/dev/null/none", **more))
         return p.returncode, "MARK" in p.stderr
     good = '#!/bin/bash\necho MARK >&2\nexec "$SWARM_PYTHON" -I -S "$(dirname "$0")/judge.py" "$@"\n'
     check("hook line: without the program judge.py answers", (hook("ls"), hook("git reset --hard")) == ((0, False), (2, False)))
     rc, out = fast(good, sum="0" * 64)
     check("setup.sh fast: a download that does not match its checksum is not put in", rc == 1 and "checksum" in out and not os.path.exists(to), out)
     rc, out = fast("#!/bin/bash\nexit 0\n")
-    check("setup.sh fast: a program that allows everything is taken out again", rc == 1 and "taken out" in out and not os.path.exists(to), out)
+    check("setup.sh fast: a program that allows everything is taken out again", rc == 1 and "taken out" in out and not os.path.exists(to)
+          and "the guards still run" in out and "Do not rely" not in out, out)
     rc, out = fast(good)
-    check("setup.sh fast: a good program goes in", rc == 0 and os.access(to, os.X_OK), out)
+    check("setup.sh fast: a good program goes in", rc == 0 and os.access(to, os.X_OK) and "matches the checksum" in out, out)
+    places = [os.path.join(d, x) for x in ("no-managed", "no-project")]
+    rc, out = doctor(home, *places)
+    check("doctor: says when the compiled program is the one that runs", "runs as the compiled program" in out, out)
     check("hook line: with the program it is the one that answers", (hook("ls"), hook("git reset --hard")) == ((0, True), (2, True)))
     # no python3 on PATH: the program has to be told so, or it would answer an unusual call alone
     write(to, '#!/bin/sh\n[ "$SWARM_PYTHON" = none ] && exit 2\nexit 0\n')
@@ -558,7 +583,7 @@ def hook_limit_faults(path):
             for h in group["hooks"]:
                 toks = h["args"] if "args" in h else shlex.split(h["command"])
                 told = toks[toks.index("--hook-timeout") + 1] if "--hook-timeout" in toks else None
-                if any(t.endswith("judge.py") for t in toks):
+                if any(t.endswith(("judge.py", "swarm-protect.sh")) for t in toks):
                     wrong = "timeout" in h or told
                 else:
                     wrong = told != (str(h["timeout"]) if "Bash" in group["matcher"] else None)
@@ -579,18 +604,41 @@ def test_hooks_tell_the_wrapper_their_timeout(base):
         check("%s: a timeout put back on such a hook is caught" % rel, len(hook_limit_faults(broken)) == 1)
 
 
+def test_a_person_can_read_the_refusal(base):
+    # Claude Code (2.1.358) shows a person the first 200 characters of "PreToolUse:Bash hook error: [the hook's command]: the
+    # refusal". What is left after the command has to hold the guard and the start of its reason.
+    def left(path):
+        with open(path) as fh:
+            d = json.load(fh)
+        root = "/home/somebody-with-a-name/.claude/plugins/cache/swarm-protect/safety/10.10.10"
+        worst = max(len(" ".join([h["command"]] + h.get("args", [])).replace("${CLAUDE_PLUGIN_ROOT}", root))
+                    for g in d["hooks"]["PreToolUse"] for h in g["hooks"])
+        return 200 - len("PreToolUse:Bash hook error: []: ") - worst
+    need = len("BLOCKED by command-guard [PROTECTED]")
+    path = os.path.join(ROOT, "hooks", "hooks.json")
+    check("wiring: the reason is not pushed off the screen by the hook's own command", left(path) >= need, str(left(path)))
+    with open(path) as fh:
+        text = fh.read()
+    long = os.path.join(base, "long-line.json")
+    write(long, text.replace('"shell"', '"command-guard.sh", "config-guard.sh", "egress-guard.sh", "git-guard.sh"', 1))
+    check("wiring: a hook that names its guards one by one is caught", left(long) < need, str(left(long)))
+
+
 def test_every_guard_is_wired_the_same_twice(base):
-    # The two files wire the same guards on the same events and tools, and a shell command meets all seven.
+    # The two files wire the same guards on the same events and tools, and a shell command meets all eight.
     def wired(path):
         with open(path) as fh:
             d = json.load(fh)
+        with open(os.path.join(ROOT, "guards", "swarm-protect.sh")) as fh:
+            shell = json.dumps(re.search(r'^SHELL_GUARDS="(.*)"', fh.read(), re.M).group(1).split())[1:-1]
+        d = json.loads(json.dumps(d).replace('"shell"', shell))
         return {(event, g["matcher"], t.split("/")[-1].strip('"')) for event, groups in d["hooks"].items() for g in groups
                 for h in g["hooks"] for t in (h.get("args") or shlex.split(h["command"])) if t.endswith("-guard.sh")}
     plugin, managed = (wired(os.path.join(ROOT, rel)) for rel in ("hooks/hooks.json", "managed/managed-settings.json"))
     check("wiring: the plugin and the managed settings agree", plugin == managed, str(plugin ^ managed))
     for event, matcher in (("PreToolUse", "Bash|Monitor"), ("PreSkillShellCommand", "Bash")):
         n = len([w for w in plugin if w[:2] == (event, matcher)])
-        check("wiring: %s %s runs the seven shell guards" % (event, matcher), n == 7, str(n))
+        check("wiring: %s %s runs the eight shell guards" % (event, matcher), n == 8, str(n))
 
 
 def build_managed(base, claude_version):
@@ -669,6 +717,7 @@ def main():
         test_managed_placement(base)
         test_hooks_block_on_failure(base)
         test_hooks_tell_the_wrapper_their_timeout(base)
+        test_a_person_can_read_the_refusal(base)
         test_every_guard_is_wired_the_same_twice(base)
         test_managed_build(base)
         test_installer_forms(base)

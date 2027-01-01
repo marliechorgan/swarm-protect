@@ -3025,6 +3025,17 @@ def _array_words(ctx, env, inner):
         return None
 
 
+# The variables that say which database or Docker project a command acts on: data-guard reads them.
+DATA_NAMES = frozenset(("DATABASE_URL DATABASE_URI DB_URL DB_DATABASE DIRECT_URL FLYWAY_URL GOOSE_DBSTRING PGDATABASE"
+                        " RAILS_ENV RACK_ENV MIX_ENV NODE_ENV APP_ENV COMPOSE_PROJECT_NAME COMPOSE_FILE").split())
+
+
+def stays(name):
+    """Whether NAME=value in front of a command is kept in its plain spelling. A PERL* variable stays visible because the guards keep
+    perl as written when one is named."""
+    return name.startswith("CLAUDE_") or name in DATA_NAMES or perl_env_named(name)
+
+
 def r_simple(ctx, env, node, stdin):
     ctx.tick(3)
     if not node.words:
@@ -3046,8 +3057,8 @@ def r_simple(ctx, env, node, stdin):
         if name is None:
             continue
         pre[name] = value
-        if name.startswith("CLAUDE_") or perl_env_named(name):
-            kept.append(sp)     # a PERL* variable stays visible: the guards keep perl as written when one is named
+        if stays(name):
+            kept.append(sp)
     rt = build_redirs(ctx, env, node.redirs)
     if not argv:
         txt = " ".join(kept)
@@ -3141,7 +3152,7 @@ def run_argv(ctx, env, argv, info):
             break
         for a in aidx:
             nm = vals[a].split("=", 1)[0]
-            if nm.startswith("CLAUDE_") or perl_env_named(nm):
+            if stays(nm):
                 kept.append(spell(argv[a]))
             sa = split_assign(vals[a])
             if sa is not None and sa[0] not in pre:

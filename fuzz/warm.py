@@ -35,7 +35,7 @@ import time
 import traceback
 import urllib.parse  # noqa: F401
 
-SHELL = ["command-guard", "config-guard", "egress-guard", "git-guard", "listen-bind-guard", "icloud-walk-guard", "credential-guard"]
+SHELL = ["command-guard", "config-guard", "egress-guard", "git-guard", "listen-bind-guard", "icloud-walk-guard", "credential-guard", "data-guard"]
 REAL = builtins.compile
 STOPS = ("block", "refuse-time", "refuse-integrity", "break", "absent")
 BLOCKED = re.compile(r"^BLOCKED by ([\w-]+) \[([\w-]+)", re.M)

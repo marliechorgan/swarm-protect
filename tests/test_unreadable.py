@@ -26,6 +26,7 @@ REFUSED = {
     "git-guard": "git reset --hard",
     "icloud-walk-guard": "find ~ -name notes.txt",
     "listen-bind-guard": "npm run dev -- --host 0.0.0.0",
+    "data-guard": "dropdb app",
 }
 
 

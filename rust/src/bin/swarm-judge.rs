@@ -8,8 +8,9 @@ use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use swarm_judge::{disk, ordinary, record, Which, MAX_PAYLOAD};
 
-const ALL: [Which; 7] =
-    [Which::Command, Which::Config, Which::Egress, Which::Git, Which::ListenBind, Which::IcloudWalk, Which::Credential];
+const ALL: [Which; 8] = [
+    Which::Command, Which::Config, Which::Egress, Which::Git, Which::ListenBind, Which::IcloudWalk, Which::Credential, Which::Data,
+];
 /// Which guard judges now, one more than its place in ALL; 0 for none.
 static JUDGING: AtomicUsize = AtomicUsize::new(0);
 const CPU_SECONDS: libc::rlim_t = 20;
