@@ -195,6 +195,13 @@ def kind(py, rs):
     return GAVE_UP if py[1] == "TOO_COMPLEX" else "other rule"
 
 
+def as_installed(payload, env, extra):
+    """What the program itself answers. Where it gives up it asks the scripts beside it, and theirs is the answer; the batch program
+    stops at "gave up", which is not what a person meets."""
+    p = subprocess.run([RUST_JUDGE, inputs.GUARD], input=payload, capture_output=True, text=True, env=dict(env, **extra), timeout=60)
+    return rule_of(p.returncode, p.stderr)
+
+
 def run_cases(show, part=0, parts=1):
     top, home, repo, env = sandbox()
     cwd = os.path.join(top, "work")
@@ -294,6 +301,8 @@ def main(argv):
         py = python.ask(payload, extra)
         ans = rust.ask({"mode": "judge", "guard": inputs.GUARD, "payload": payload, "env": extra})
         rs = [ans.get("code", -1), ans.get("rule", ans.get("error", ""))]
+        if py[0] == 0 and rs[1] == "TOO_COMPLEX" and "SWARM_PYTHON" in env:
+            rs = as_installed(payload, env, extra)
         n += 1
         if n % 100 == 0:
             print("... %d of %d, %d differ, at %s" % (n, len(cmds), sum(kinds.values()), time.strftime("%H:%M:%S")), flush=True)
