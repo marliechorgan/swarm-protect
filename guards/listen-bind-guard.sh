@@ -453,6 +453,7 @@ WILDCARD = {"0.0.0.0", "::", "*", "::0", "0:0:0:0:0:0:0:0"}
 BIND_FLAGS = {"--host", "--hostname", "--bind", "-b", "--ip", "--listen", "--address", "--addr",
               "--bind-address", "--bind-addr", "--listen-address", "--listen-addr", "--http-address",
               "--interface", "-H"}
+ZERO_FLAGS = {"--host", "--hostname", "--bind", "--bind-address", "--bind-addr"}    # a bare 0 there is 0.0.0.0; elsewhere, a number
 ADDR_ENV = re.compile(r"(?:[A-Z0-9]+_)*(?:HOST|HOSTNAME|BIND|BIND_ADDR|BIND_ADDRESS|LISTEN|LISTEN_ADDR"
                       r"|LISTEN_ADDRESS|ADDR|ADDRESS)")
 # static file servers that listen on every interface unless told otherwise: name -> bind flags
@@ -530,7 +531,7 @@ def find(cmd, cwd=""):
         if words and words[0] == "export":
             env = dict(env, **{w.split("=", 1)[0]: w.split("=", 1)[1] for w in words[1:] if ASSIGN.match(w)})
         for k, v in env.items():
-            if ADDR_ENV.fullmatch(k) and is_wild(v):
+            if ADDR_ENV.fullmatch(k) and (is_wild(v) or (k == "HOST" and v == "0")):
                 return ("wildcard-bind", "`%s=%s` makes the server listen on every network interface, "
                         "so anyone on the same network can reach it." % (k, v),
                         "set %s=127.0.0.1 (or localhost)." % k)
@@ -541,6 +542,8 @@ def find(cmd, cwd=""):
         # Static file servers: they expose a whole directory and default to every interface.
         if ("-m" in words and "http.server" in words) or "-mhttp.server" in words or "SimpleHTTPServer" in words:
             binds = [v for _, v in flag_values(words, {"--bind", "-b"}) if v]
+            after = next((i for i, w in enumerate(words) if w in ("http.server", "-mhttp.server")), len(words))
+            binds += [w[2:] for w in words[after:] if re.match(r"-b[^=]", w)]       # -b127.0.0.1; before the module, -bb is python's own
             if not binds or not all(is_loopback(b) for b in binds):
                 return ("static-server", "`python -m http.server` %s, publishing the directory to the "
                         "whole network." % ("is bound to %s" % binds[0] if binds else
@@ -569,7 +572,7 @@ def find(cmd, cwd=""):
                 return ("wildcard-bind", "a bare `--host` makes the dev server listen on every "
                         "interface, so anyone on the same network can reach it.",
                         "drop it, or use `--host 127.0.0.1`.")
-            if val is not None and is_wild(val):
+            if val is not None and (is_wild(val) or (flag in ZERO_FLAGS and host_part(val) == "0")):
                 return ("wildcard-bind", "`%s %s` makes the server listen on every network interface, "
                         "so anyone on the same network can reach it." % (flag, val),
                         "use `%s 127.0.0.1` (or localhost)." % flag)

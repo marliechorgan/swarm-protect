@@ -32,13 +32,29 @@ Sending local data to a host you haven't allowed: uploads and posts with curl or
 
 **Runs on:** Bash, Monitor
 
-Git commands that destroy work: `reset --hard`, `clean -f`, `checkout .`, `restore .`, `stash drop/clear`, `push --force` (`--force-with-lease` is allowed unless `allow_force_with_lease` is `false` in the config), `branch -D`, `checkout -B`, `switch -C` or `branch -f` over a branch that exists, however they are reached: `$'git'`, `xargs -I{} git …`, `echo 'git reset --hard' | sh`, `bash <<< '…'`, or inside a `python -c`, `perl -e`, `ruby -e`, `node -e` or `php -r` one-liner
+Git commands that destroy work: `reset --hard`, `clean -f`, `checkout .`, `restore .`, `stash drop/clear`, `push --force` (`--force-with-lease` is allowed unless `allow_force_with_lease` is `false` in the config), `branch -D`, `checkout -B`, `switch -C` or `branch -f` over a branch that exists, and saving one of these as an alias (`git config alias.wipe 'reset --hard'`), however they are reached: `$'git'`, `xargs -I{} git …`, `echo 'git reset --hard' | sh`, `bash <<< '…'`, or inside a `python -c`, `perl -e`, `ruby -e`, `node -e` or `php -r` one-liner
+
+## data-guard
+
+**Runs on:** Bash, Monitor
+
+Commands that wipe a database, or the Docker volumes one lives in:
+
+- **Framework and migration resets** `[database-reset]`: `prisma migrate reset`, `db push --force-reset` and `--accept-data-loss`, `drizzle-kit push --force`, `artisan migrate:fresh`, `:refresh`, `:reset` and `db:wipe`, `rails` and `rake` `db:drop`, `db:reset`, `db:setup`, `db:schema:load` and `db:seed:replant`, `supabase db reset`, `manage.py flush` and `migrate APP zero`, `mix ecto.reset`, `doctrine:database:drop --force` and `doctrine:fixtures:load`, `dotnet ef database drop`, `alembic downgrade base`, `heroku pg:reset`, and the like in Sequelize, Knex, TypeORM, MikroORM, Flyway, Liquibase, dbmate, goose, golang-migrate, sqlx, Diesel, Atlas, AdonisJS, Payload, WP-CLI, Drush, DDEV and Lando
+- **Wipes through a client** `[database-wipe]`: `dropdb`, `mysqladmin drop`, and `DROP DATABASE`, `DROP SCHEMA`, `DROP TABLE`, `TRUNCATE` or a `DELETE` with no `WHERE` given to `psql`, `mysql`, `mariadb`, `sqlcmd`, `cockroach`, `clickhouse-client` or `cqlsh`, as an argument, in a here-document or through a pipe; `redis-cli FLUSHALL`; `dropDatabase()`, `drop()` and `deleteMany({})` in `mongosh`
+- **Docker volumes** `[docker-volumes]`: `docker volume rm` and `prune`, `docker compose down -v`, `docker system prune --volumes`, `podman system reset`
+
+They are followed through `npx`, `pnpm`, `bundle exec`, `sail`, `docker exec`, `docker compose exec`, `kubectl exec`, `ssh`, `bash -c`, `xargs` and a variable set in the same command.
+
+**A database on your own machine counts.** Several of the resets people reported ran on one, and it held the only copy. What the guard lets through is a target that the command itself names as a throwaway: `dropdb app_test`, `psql app_test -c "TRUNCATE users"`, `DATABASE_URL=postgres://localhost/app_test npx prisma migrate reset`, `RAILS_ENV=test bin/rails db:drop`, `docker compose -p ci-42 down -v`, `dotenv -e .env.test -- ...`. A name counts when one of its parts is `test`, `testing`, `tmp`, `temp`, `scratch`, `sandbox`, `ci`, `e2e`, `throwaway` or `disposable` and none is `prod`, `live`, `staging`, `main` or `primary`. A variable counts only for a tool that reads it, and only where it arrives: `RAILS_ENV=test docker compose exec web rails db:reset` is refused, because the container never gets it. The same goes for Sail, DDEV and Lando, and for `doppler run`, `railway run` and `infisical run`, which set the variables themselves. In a Compose project named for tests everything is let through, unless the command itself points at another machine. In a single container or service named for tests only a database client is, and only on the database in that container (`docker exec app_test_db psql ...`): a service called `test` often runs the tests against the development database.
+
+Also allowed: one row, a `DELETE` with a `WHERE`, a `DELETE` that the same text rolls back, a temporary table made in the same text, SQL Server's `#name` tables, migrations forward, `docker compose down` without `-v`, volumes that hold a cache or `node_modules`, and `redis-cli FLUSHDB` on this machine or a neighbour in Compose, not through `ssh` or `kubectl`. SQL given to a database that is a file (`sqlite3 dev.db 'DROP TABLE users'`) is not judged; deleting the file is, by `command-guard`. What is not seen: [Database resets](limits.md#database-resets)
 
 ## listen-bind-guard
 
 **Runs on:** Bash, Monitor
 
-Dev servers and tunnels exposed beyond your machine (`0.0.0.0`, `--host 0.0.0.0`, ngrok, cloudflared)
+Dev servers and tunnels exposed beyond your machine (`0.0.0.0`, `--host 0.0.0.0`, `--host 0`, ngrok, cloudflared)
 
 ## icloud-walk-guard
 
@@ -59,6 +75,8 @@ Showing the values in a `.env` file (`cat .env`, `grep KEY .env`, or the Read to
 **Runs on:** Web fetches, web search, MCP tools (add `Bash` to its matcher in `hooks/hooks.json` to also scan `curl` output)
 
 Hidden instructions in fetched content: invisible Unicode, tag characters, bidirectional controls
+
+It never blocks, and it is the one guard that can change something: the result of a call that has already run. When it finds hidden text it adds a warning for Claude, and in a plain text result it takes the invisible characters out. Stray zero-width characters with nothing else wrong are taken out without a note. A result in another shape is left as it is, with the warning beside it.
 
 ## judge and guard-run
 

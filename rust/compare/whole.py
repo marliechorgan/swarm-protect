@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import guard  # noqa: E402
 import inputs  # noqa: E402
 
-GUARDS = ["command-guard", "config-guard", "egress-guard", "git-guard", "listen-bind-guard", "icloud-walk-guard", "credential-guard"]
+GUARDS = ["command-guard", "config-guard", "egress-guard", "git-guard", "listen-bind-guard", "icloud-walk-guard", "credential-guard", "data-guard"]
 SAID = re.compile(r"^BLOCKED by ([\w.-]+ \[[^\]]+\])", re.M)
 ALSO = re.compile(r"^The refusal below is also for: (.*)\.$", re.M)
 

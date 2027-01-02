@@ -95,7 +95,7 @@ LIB = os.path.normpath(os.path.join(HERE, "..", "lib"))
 # What each guard's shell part works out before its Python starts: variable -> (setting, wants the call's folder).
 # tests/test_judge.py fails when a guard's shell part changes, so this table is looked at again.
 SETTINGS = {
-    "command-guard": {}, "git-guard": {}, "icloud-walk-guard": {}, "listen-bind-guard": {},
+    "command-guard": {}, "git-guard": {}, "icloud-walk-guard": {}, "listen-bind-guard": {}, "data-guard": {},
     "config-guard": {"CG_CONTROL": ("control_files", True), "CG_SECRETS": ("secret_patterns", True)},
     "credential-guard": {"CG_PATHS": ("credential_paths", True)},
     "egress-guard": {"EGRESS_ALLOWED": ("egress_allowed_hosts", False)},
@@ -109,6 +109,7 @@ LAUNCHERS = {
     "command-guard": "fc69504ba2ee4358",
     "config-guard": "408c32813651fc92",
     "credential-guard": "4531c92debf7536e",
+    "data-guard": "936e3c9d12c9906a",
     "egress-guard": "d58e98e77278677a",
     "git-guard": "da2d31b11158572b",
     "icloud-walk-guard": "60f0e3bb226e6960",

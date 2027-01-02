@@ -85,6 +85,8 @@ def check_guards(root):
         path = os.path.join(root, *parts)
         return open(path, encoding="utf-8").read() if os.path.exists(path) else ""
     readme, full, wiring = text("README.md"), text("docs", "guards.md"), text("hooks", "hooks.json")
+    shell = re.search(r'^SHELL_GUARDS="(.*)"', text("guards", "swarm-protect.sh"), re.M)      # what "shell" in the wiring stands for
+    wiring += " " + shell.group(1) + " " if shell and '"shell"' in wiring else ""
     problems = []
     names = sorted(os.path.basename(f)[:-3] for f in glob.glob(os.path.join(root, "guards", "*-guard.sh")))
     if not names:

@@ -5,9 +5,10 @@
                                       [--unattended] [--disguised N] [--texts FILE]
   python3 test-kit/compare-runners.py diff OLD NEW
 
-`run` hands every case in tests/*.cases.json (of this repo) to the guards in ROOT, all seven for a shell command as the
+`run` hands every case in tests/*.cases.json (of this repo) to the guards in ROOT, all of them for a shell command as the
 hooks do, and writes one line per case: each guard's outcome, class, reason and log fields, read from the rows it logged.
-ROOT may be another checkout, so an older release can be compared. It goes on where FILE stops, and does a case again
+ROOT may be another checkout, so an older release can be compared; a guard that
+it does not have is left out and noted as such. It goes on where FILE stops, and does a case again
 when a guard refused it for time (a busy machine does that; the answer it gives with time to spare is the one to
 compare). --disguised N adds N commands made from the cases by the disguise stages in disguises.py, chosen with a fixed
 seed. --texts judges the shell commands in FILE instead, a JSON list of [name, command]. `diff` lists every answer that differs, in both directions. Only exit 2 is a refusal. It exits 1 when
@@ -36,11 +37,12 @@ import bounded  # noqa: E402
 from run_cases import expand  # noqa: E402
 
 SHELL = ["command-guard", "config-guard", "egress-guard", "git-guard", "listen-bind-guard", "icloud-walk-guard",
-         "credential-guard"]
+         "credential-guard", "data-guard"]
 FIELDS = ("outcome", "rc", "class", "via", "second_look", "override", "event", "tool", "unattended", "reason", "subject")
 # A guard that ran out of time has not answered. "Could not be judged in pieces (... could not be read)" is an answer.
 TIME = re.compile(r"judging it took longer than|more time than is left|takes too long|too busy to finish|was stopped before it finished|did not finish in the time|did not finish judging|did not finish within")
 STOPS = ("block", "refuse-time", "refuse-integrity", "break")
+NOT_THERE = {"outcome": "not in this version", "code": 0}
 
 
 def jobs(disguised):
@@ -138,7 +140,9 @@ def run(a):
         data.setdefault("cwd", cwd)
         text = json.dumps(data).encode()
         g = os.path.join(root, "guards")
-        if a.runner == "judge":
+        missing = [x for x in guards if not os.path.exists(g + "/%s.sh" % x)]
+        guards = [x for x in guards if x not in missing]
+        if a.runner == "judge" and guards:
             cmds = [["python3", "-I", "-S", g + "/judge.py"] + [x + ".sh" for x in guards]]
         else:
             cmds = [["bash", g + "/guard-run.sh", g + "/%s.sh" % x, "--hook-timeout", str(a.hook_timeout)] for x in guards]
@@ -158,12 +162,13 @@ def run(a):
             x = r["guard"][:-3] if r["guard"].endswith(".sh") else r["guard"]
             if x in got and ("outcome" in r or r.get("verdict") == "override" or r.get("action") == "override"):
                 got[x].update({f: str(r[f]).replace(spot, "$BASE") for f in FIELDS if f in r and ("outcome" in r or f == "reason")})
-        for x, code in codes_of(got, codes, a.runner == "judge").items():
+        for x, code in codes_of(got, codes, a.runner == "judge").items() if guards else ():
             if "CLAUDE_SAFETY_BUDGET_SECONDS" in extra:
                 got[x]["meant"] = True              # the case lowers the limit itself: running out of time is its answer
             got[x]["code"] = code
             if count[x + ".sh"] != 1:
                 got[x]["rows"] = count[x + ".sh"]
+        got.update({x: dict(NOT_THERE) for x in missing})
         shutil.rmtree(spot, ignore_errors=True)
         cmd = (data.get("tool_input") or {}).get("command")
         return {"id": name, "exit": 2 if 2 in codes else 0, "guards": got, "tries": done.get(name, {}).get("tries", 0) + 1,
@@ -204,12 +209,18 @@ def diff(a):
     unanswered = {side: [(i, g) for i, d in data.items() for g, r in d["guards"].items() if no_answer(r)] for side, data in (("before", old), ("now", new))}
     kinds = collections.OrderedDict((k, []) for k in ("BLOCKED BEFORE, ALLOWED NOW", "ALLOWED BEFORE, BLOCKED NOW",
                                                       "NO ANSWER IN TIME ON ONE SIDE", "SAME ANSWER, ANOTHER ROW"))
-    verdicts = stops = 0
+    verdicts = stops = added = 0
+    gone = set()
     for i in sorted(set(old) & set(new)):
         for g in sorted(set(old[i]["guards"]) | set(new[i]["guards"])):
             x, y = old[i]["guards"].get(g, {"outcome": "no row"}), new[i]["guards"].get(g, {"outcome": "no row"})
             verdicts += 1
             stops += x.get("code") == 2
+            if y == NOT_THERE != x:
+                gone.add(g)
+            if x == NOT_THERE and y.get("code") == 0 and y.get("outcome") != "no row":
+                added += 1                              # a new guard that allows: nothing to compare
+                continue
             if x == y:
                 continue
             was, now = x.get("code") == 2, y.get("code") == 2       # only exit 2 is a refusal: a crash lets the call run
@@ -229,6 +240,8 @@ def diff(a):
     print("%d cases in both files, %d guard answers compared, %d of them blocks before" % (
         len(set(old) & set(new)), verdicts, stops))
     print("cases in one file only: %d old, %d new" % tuple(only))
+    if added:
+        print("allowed by a guard that the old copy does not have: %d" % added)
     for kind, found in kinds.items():
         print("%s: %d" % (kind, len(found)))
         for i, g, fields, cmd in found[:a.show]:
@@ -237,7 +250,7 @@ def diff(a):
         print("ended in neither 0 nor 2, %s: %d %s" % (side, len(crashes[side]), crashes[side][:10]))
         print("never answered in time, %s: %d %s" % (side, len(unanswered[side]), unanswered[side][:10]))
         print("no row in the log, %s: %d %s" % (side, len(silent[side]), silent[side][:10]))
-    red = [why for why, bad in (("a refusal was lost", kinds["BLOCKED BEFORE, ALLOWED NOW"]), ("a case is in one file only", any(only)),
+    red = [why for why, bad in (("a guard is gone: " + ", ".join(sorted(gone)), gone), ("a refusal was lost", kinds["BLOCKED BEFORE, ALLOWED NOW"]), ("a case is in one file only", any(only)),
                                 ("fewer than %d refusals before" % a.least, stops < a.least), ("a row is missing", silent["before"] or silent["now"]),
                                 ("a case never got an answer in time", unanswered["before"] or unanswered["now"]),
                                 ("a guard ended in neither 0 nor 2", crashes["now"]),

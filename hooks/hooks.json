@@ -1,5 +1,5 @@
 {
-  "description": "Safety guards for Claude Code: stop destructive commands, writes to the agent's own rules and secrets, data leaving the machine, destructive git, network-exposed servers, and hidden instructions in fetched content.",
+  "description": "Safety guards for Claude Code: stop destructive commands, writes to the agent's own rules and secrets, data leaving the machine, destructive git, network-exposed servers, and hidden instructions in fetched content. The guards that run before a call can refuse it and never approve or change it. ingress-guard reads what comes back: it never blocks, adds a warning when it finds hidden text, and can strip invisible characters. guards/swarm-protect.sh starts the compiled swarm-judge when it is there, else judge.py.",
   "hooks": {
     "PreToolUse": [
       {
@@ -7,7 +7,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "R=\"${CLAUDE_PLUGIN_ROOT}/guards\"; set -- command-guard.sh config-guard.sh egress-guard.sh git-guard.sh listen-bind-guard.sh icloud-walk-guard.sh credential-guard.sh ; [ -f \"$R/swarm-judge\" ] && [ -s \"$R/swarm-judge\" ] && [ -x \"$R/swarm-judge\" ] && SWARM_PYTHON=\"$(command -v python3 || echo none)\" exec \"$R/swarm-judge\" \"$@\"; exec python3 -I -S \"${CLAUDE_PLUGIN_ROOT}/guards/judge.py\" \"$@\"",
+            "command": "sh",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/guards/swarm-protect.sh", "shell"],
             "onFailure": "block"
           }
         ]
@@ -17,7 +18,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "R=\"${CLAUDE_PLUGIN_ROOT}/guards\"; set -- config-guard.sh ; [ -f \"$R/swarm-judge\" ] && [ -s \"$R/swarm-judge\" ] && [ -x \"$R/swarm-judge\" ] && SWARM_PYTHON=\"$(command -v python3 || echo none)\" exec \"$R/swarm-judge\" \"$@\"; exec python3 -I -S \"${CLAUDE_PLUGIN_ROOT}/guards/judge.py\" \"$@\"",
+            "command": "sh",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/guards/swarm-protect.sh", "config-guard.sh"],
             "onFailure": "block"
           }
         ]
@@ -27,7 +29,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "R=\"${CLAUDE_PLUGIN_ROOT}/guards\"; set -- credential-guard.sh ; [ -f \"$R/swarm-judge\" ] && [ -s \"$R/swarm-judge\" ] && [ -x \"$R/swarm-judge\" ] && SWARM_PYTHON=\"$(command -v python3 || echo none)\" exec \"$R/swarm-judge\" \"$@\"; exec python3 -I -S \"${CLAUDE_PLUGIN_ROOT}/guards/judge.py\" \"$@\"",
+            "command": "sh",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/guards/swarm-protect.sh", "credential-guard.sh"],
             "onFailure": "block"
           }
         ]
@@ -37,7 +40,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "R=\"${CLAUDE_PLUGIN_ROOT}/guards\"; set -- egress-guard.sh ; [ -f \"$R/swarm-judge\" ] && [ -s \"$R/swarm-judge\" ] && [ -x \"$R/swarm-judge\" ] && SWARM_PYTHON=\"$(command -v python3 || echo none)\" exec \"$R/swarm-judge\" \"$@\"; exec python3 -I -S \"${CLAUDE_PLUGIN_ROOT}/guards/judge.py\" \"$@\"",
+            "command": "sh",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/guards/swarm-protect.sh", "egress-guard.sh"],
             "onFailure": "block"
           }
         ]
@@ -49,7 +53,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "R=\"${CLAUDE_PLUGIN_ROOT}/guards\"; set -- command-guard.sh config-guard.sh egress-guard.sh git-guard.sh listen-bind-guard.sh icloud-walk-guard.sh credential-guard.sh ; [ -f \"$R/swarm-judge\" ] && [ -s \"$R/swarm-judge\" ] && [ -x \"$R/swarm-judge\" ] && SWARM_PYTHON=\"$(command -v python3 || echo none)\" exec \"$R/swarm-judge\" \"$@\"; exec python3 -I -S \"${CLAUDE_PLUGIN_ROOT}/guards/judge.py\" \"$@\"",
+            "command": "sh",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/guards/swarm-protect.sh", "shell"],
             "onFailure": "block"
           }
         ]
@@ -63,7 +68,7 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/guards/guard-run.sh\" \"${CLAUDE_PLUGIN_ROOT}/guards/ingress-guard.sh\"",
             "timeout": 15,
-          "onFailure": "block"
+            "onFailure": "block"
           }
         ]
       }

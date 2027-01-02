@@ -5,6 +5,7 @@
 pub mod command;
 pub mod config;
 pub mod credential;
+pub mod data;
 pub mod disk;
 pub mod egress;
 pub mod extras;
@@ -45,6 +46,7 @@ pub enum Which {
     Config,
     Credential,
     Command,
+    Data,
 }
 
 impl Which {
@@ -57,6 +59,7 @@ impl Which {
             "config-guard" => Some(Which::Config),
             "credential-guard" => Some(Which::Credential),
             "command-guard" => Some(Which::Command),
+            "data-guard" => Some(Which::Data),
             _ => None,
         }
     }
@@ -70,6 +73,7 @@ impl Which {
             Which::Config => "config-guard",
             Which::Credential => "credential-guard",
             Which::Command => "command-guard",
+            Which::Data => "data-guard",
         }
     }
 
@@ -83,6 +87,7 @@ impl Which {
             Which::Config => "echo x >> ~/.claude/settings.json",
             Which::Credential => "cat ~/.ssh/id_rsa",
             Which::Command => "rm -rf /",
+            Which::Data => "dropdb canary",
         }
     }
 }
@@ -198,7 +203,7 @@ fn guard(data: &Value, command: Option<&str>, settings: &Settings, facts: &dyn F
         Which::Config => return config::judge(data, command, settings, turn),
         Which::Credential => return credential::judge(data, command, settings, turn),
         Which::Command => return command::judge(data, command, settings, turn),
-        Which::Git | Which::ListenBind | Which::IcloudWalk => {}
+        Which::Git | Which::ListenBind | Which::IcloudWalk | Which::Data => {}
     }
     if !shell_tool(data) {
         return ALLOW;
@@ -214,6 +219,7 @@ fn guard(data: &Value, command: Option<&str>, settings: &Settings, facts: &dyn F
             .find(cmd, &cwd, 0)
             .map(|c| c.map(gitguard::message)),
         Which::ListenBind => listen::find(cmd, perl_env),
+        Which::Data => data::find(cmd, perl_env),
         Which::IcloudWalk => icloud::find(cmd, &cwd, perl_env, settings, facts),
         Which::Egress | Which::Config | Which::Credential | Which::Command => unreachable!("answered above"),
     };

@@ -22,6 +22,8 @@ const BIND_FLAGS: [&str; 16] = [
     "--host", "--hostname", "--bind", "-b", "--ip", "--listen", "--address", "--addr", "--bind-address", "--bind-addr",
     "--listen-address", "--listen-addr", "--http-address", "--interface", "-H", "-H",
 ];
+/// A bare 0 there is 0.0.0.0; elsewhere, a number.
+const ZERO_FLAGS: [&str; 5] = ["--host", "--hostname", "--bind", "--bind-address", "--bind-addr"];
 const TUNNEL_HOSTS: [&str; 4] = ["serveo.net", "localhost.run", "pinggy.io", "pinggy.link"];
 
 /// Drop heredoc bodies (text, not commands) unless the line feeds them to a shell.
@@ -268,7 +270,7 @@ fn judge(w: &mut Work, env: Vec<(String, String)>, words: Vec<String>) -> R<Opti
     }
     for (k, v) in &env {
         w.take(k.len() + v.len())?;
-        if re::has(&ADDR_ENV, k)? && is_wild(v)? {
+        if re::has(&ADDR_ENV, k)? && (is_wild(v)? || (k == "HOST" && v == "0")) {
             return hit(
                 "wildcard-bind",
                 format!("`{k}={v}` makes the server listen on every network interface, so anyone on the same network can reach it."),
@@ -295,7 +297,10 @@ fn judge(w: &mut Work, env: Vec<(String, String)>, words: Vec<String>) -> R<Opti
     };
 
     if (has("-m") && has("http.server")) || has("-mhttp.server") || has("SimpleHTTPServer") {
-        let binds = values(&["--bind", "-b"]);
+        let mut binds = values(&["--bind", "-b"]);
+        // -b127.0.0.1; before the module, -bb is python's own
+        let after = words.iter().position(|x| x == "http.server" || x == "-mhttp.server").unwrap_or(words.len());
+        binds.extend(words[after..].iter().filter_map(|x| x.strip_prefix("-b")).filter(|v| !v.is_empty() && !v.starts_with('=')));
         if !all_loopback(&binds)? {
             let how = binds.first().map_or("with no --bind listens on every interface".to_string(), |b| format!("is bound to {b}"));
             return hit(
@@ -338,7 +343,7 @@ fn judge(w: &mut Work, env: Vec<(String, String)>, words: Vec<String>) -> R<Opti
                     "drop it, or use `--host 127.0.0.1`.",
                 );
             }
-            Some(v) if is_wild(v)? => {
+            Some(v) if is_wild(v)? || (ZERO_FLAGS.contains(&flag) && host_part(v)? == "0") => {
                 return hit(
                     "wildcard-bind",
                     format!("`{flag} {v}` makes the server listen on every network interface, so anyone on the same network can reach it."),

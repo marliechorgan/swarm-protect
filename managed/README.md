@@ -81,6 +81,8 @@ cd managed
 `--dry-run` and `--verify` only read, so they are safe to run any time. Installing and uninstalling
 need your password.
 
+**After you change your settings, re-run it too.** The managed copy uses the `config.json` baked in at install time, so edit `~/.config/claude-safety/config.json` and run `bash setup.sh install --managed` again. Don't edit the installed file with `sudo`: the next install writes over it.
+
 **After you edit a guard, re-run `./install.sh`.** Until then the managed copy keeps the old
 version, and `--verify` names the guards that have drifted.
 

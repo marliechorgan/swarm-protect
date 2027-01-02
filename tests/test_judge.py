@@ -42,7 +42,7 @@ PATH = "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/homebrew/bin"
 PY = [subprocess.run([os.environ.get("JUDGE_PYTHON") or "python3", "-I", "-S", "-c", "import sys; print(sys.executable)"],
                      capture_output=True, text=True, env={"PATH": PATH}).stdout.strip() or "python3", "-I", "-S"]
 SHELL = ["command-guard", "config-guard", "egress-guard", "git-guard", "listen-bind-guard", "icloud-walk-guard",
-         "credential-guard"]
+         "credential-guard", "data-guard"]
 PARENT = "/var/tmp" if os.access("/var/tmp", os.W_OK) else None      # see run_cases.py
 # The shell part of each guard (its lines before the Python, comments and blank lines left out). judge.py does this work
 # itself (SETTINGS, source() and start_all() there). When one changes, change judge.py to match, then the hash here.
@@ -52,7 +52,8 @@ SHELL_PARTS = {"command-guard": "b458765a39191349",
                "git-guard": "48f48213457d3ae1",
                "listen-bind-guard": "1e6085cc75bb565f",
                "icloud-walk-guard": "bbeef025ef291f01",
-               "credential-guard": "12c1ea556ca91c4a"}
+               "credential-guard": "12c1ea556ca91c4a",
+               "data-guard": "7b29d7c9fbfd55be"}
 
 
 def shell_part(guard):
@@ -194,7 +195,7 @@ class Answers(Bench):
     def test_every_guard_that_blocks_is_shown_and_recorded(self):
         p = self.judge(payload("git reset --hard && cat ~/.ssh/id_rsa"))
         self.refused(p, "BLOCKED by git-guard [reset-hard]", "BLOCKED by credential-guard [")
-        self.assertEqual({r["guard"]: r["outcome"] for r in self.calls(7)}, dict(
+        self.assertEqual({r["guard"]: r["outcome"] for r in self.calls(len(SHELL))}, dict(
             {g + ".sh": "allow" for g in SHELL}, **{"git-guard.sh": "block", "credential-guard.sh": "block"}))
         self.assertEqual([r["guard"] for r in self.ledger()], ["git-guard.sh", "credential-guard.sh"])
 
@@ -234,9 +235,9 @@ class Answers(Bench):
     def test_override_is_recorded_once_and_refused_unattended(self):
         cmd = "CLAUDE_GUARD_OVERRIDE='old scratch files' rm -rf /opt/zz/{old,older}"
         self.assertEqual(self.judge(payload(cmd)).returncode, 0)
-        self.calls(7)
+        self.calls(len(SHELL))
         self.assertEqual([r["verdict"] for r in self.ledger()], ["override"])
-        self.assertEqual({r["second_look"] for r in self.calls(7)}, {"judged"})
+        self.assertEqual({r["second_look"] for r in self.calls(len(SHELL))}, {"judged"})
         self.refused(self.judge(payload(cmd), env={"CLAUDE_SAFETY_UNATTENDED": "1"}), "unattended")
 
     def test_the_second_look_uses_the_same_settings_file(self):
@@ -275,7 +276,7 @@ class Rows(Bench):
             self.judge(text, env={"CLAUDE_SAFETY_LOG_DIR": news})
             with concurrent.futures.ThreadPoolExecutor(7) as pool:
                 list(pool.map(lambda g: self.old(text, g, env={"CLAUDE_SAFETY_LOG_DIR": olds}), SHELL))
-        want = 7 * len(commands)
+        want = len(SHELL) * len(commands)
 
         def shape(rows):
             out = []
@@ -326,7 +327,7 @@ class Rows(Bench):
 
     def test_no_row_holds_an_allowed_commands_text(self):
         self.allowed(self.judge(payload("grep unusual-word-zq81 notes.txt")))
-        self.calls(7)
+        self.calls(len(SHELL))
         for f in glob.glob(os.path.join(self.logs, "*")):
             with open(f, encoding="utf-8") as fh:
                 self.assertNotIn("zq81", fh.read())
@@ -337,7 +338,7 @@ class Rows(Bench):
         p = self.judge(payload("ls"))
         self.allowed(p)
         self.assertEqual(read_rows(self.logs, "calls-*.jsonl"), [], "an allowed call returns before its first row is written")
-        self.assertEqual(len(self.calls(7)), 7)
+        self.assertEqual(len(self.calls(len(SHELL))), len(SHELL))
         # a log that can never be written to: a named pipe nobody reads
         stuck = os.path.join(self.base, "stuck")
         os.makedirs(stuck)
@@ -354,9 +355,9 @@ class Rows(Bench):
         with concurrent.futures.ThreadPoolExecutor(6) as pool:
             for kind, rc in pool.map(one, range(18)):
                 self.assertEqual(rc, 0 if kind == 0 else 2)
-        rows = self.calls(18 * 7)                   # read_rows fails on a row broken in two
-        self.assertEqual(len(rows), 18 * 7)
-        self.assertEqual(len({(r["tool_use_id"], r["guard"]) for r in rows}), 18 * 7)
+        rows = self.calls(18 * len(SHELL))                   # read_rows fails on a row broken in two
+        self.assertEqual(len(rows), 18 * len(SHELL))
+        self.assertEqual(len({(r["tool_use_id"], r["guard"]) for r in rows}), 18 * len(SHELL))
         self.assertEqual(len(self.ledger()), 12)
 
 
@@ -424,7 +425,7 @@ class Broken(Bench):
                 plant()
                 p = self.judge(payload(fine))
                 self.refused(p, "[library-incomplete]", "missing, empty or cut off" if how == "absent" else "without an answer")
-                self.assertEqual({r["outcome"] for r in self.calls(7)}, {"refuse-integrity"})
+                self.assertEqual({r["outcome"] for r in self.calls(len(SHELL))}, {"refuse-integrity"})
                 self.assertEqual(p.stderr.count("BLOCKED by"), 1, "said once, not seven times")
                 self.allowed(self.judge(payload("ls -la")))             # a command with no mark never needs it
 
@@ -470,7 +471,7 @@ class Broken(Bench):
                 self.fresh_logs()
                 self.body("egress-guard", python)
                 self.refused(self.judge(payload("ls")), "BLOCKED by judge [guard-broke]", "'egress-guard'", BACK)
-                self.assertEqual([(r["guard"], r["outcome"]) for r in self.calls(7) if r["outcome"] != "allow"],
+                self.assertEqual([(r["guard"], r["outcome"]) for r in self.calls(len(SHELL)) if r["outcome"] != "allow"],
                                  [("egress-guard.sh", "break")])
                 p = self.judge(payload("git reset --hard"))
                 self.refused(p, "BLOCKED by git-guard [reset-hard]", "'egress-guard'")
@@ -482,7 +483,7 @@ class Broken(Bench):
         self.refused(p, "BLOCKED by egress-guard [TOO_COMPLEX]: it did not finish judging within 6 seconds",
                      "BLOCKED by git-guard [reset-hard]", BACK)
         self.assertLess(p.wall, 30.0)
-        self.assertEqual({r["guard"]: r["outcome"] for r in self.calls(7)}["egress-guard.sh"], "refuse-time")
+        self.assertEqual({r["guard"]: r["outcome"] for r in self.calls(len(SHELL))}["egress-guard.sh"], "refuse-time")
 
     def test_a_guard_that_works_without_end_is_stopped_on_its_work(self):
         # In the process the guard forks to judge in, and in one long C call, where no timer inside could reach it.
@@ -529,7 +530,7 @@ class Broken(Bench):
                 self.refused(p, said, "The refusal below is also for:")
                 self.assertEqual(p.stderr.count("BLOCKED by"), 1, "said once, not seven times")
                 self.assertLess(p.wall, 30.0)
-                self.assertEqual({(r["outcome"], r["second_look"], r["via"]) for r in self.calls(7)},
+                self.assertEqual({(r["outcome"], r["second_look"], r["via"]) for r in self.calls(len(SHELL))},
                                  {("refuse-integrity" if said == "library-incomplete" else "refuse-time", "refused", "plain")})
                 self.allowed(self.judge(payload("ls -la")))             # plain words never need it
         # one that breaks by itself: refused, and the break is on record for each guard
@@ -537,9 +538,9 @@ class Broken(Bench):
         self.fresh_logs()
         self.library("def plain_result(command): raise RuntimeError('planted')\nif __name__ == '__main__': plain_result('')")
         self.refused(self.judge(payload("{echo,hi}")), "[second-look-broke]", "ended in an error (exit 1)", BACK)
-        self.assertEqual({(r["outcome"], r["second_look"], r["class"]) for r in self.calls(7)}, {("block", "broke", "second-look-broke")})
+        self.assertEqual({(r["outcome"], r["second_look"], r["class"]) for r in self.calls(len(SHELL))}, {("block", "broke", "second-look-broke")})
         broke = [r["reason"][:48] for r in self.ledger() if r["verdict"] == "break"]
-        self.assertEqual(broke, ["the plain-spelling library broke: exit 1; Traceb"] * 7)
+        self.assertEqual(broke, ["the plain-spelling library broke: exit 1; Traceb"] * len(SHELL))
         self.allowed(self.judge(payload("ls -la")))
 
     def test_a_guard_that_breaks_on_the_plain_spelling(self):
@@ -554,7 +555,7 @@ class Broken(Bench):
                                           "if c.startswith('{'): raise SystemExit(0)\n" + end)
                 p = self.judge(payload("{echo,hi}"))
                 self.refused(p, "BLOCKED by egress-guard [second-look-broke]", BACK)
-                self.assertEqual([(r["guard"], r["second_look"]) for r in self.calls(7) if r["outcome"] != "allow"],
+                self.assertEqual([(r["guard"], r["second_look"]) for r in self.calls(len(SHELL)) if r["outcome"] != "allow"],
                                  [("egress-guard.sh", "broke")])
                 self.assertEqual([(r["guard"], r["verdict"]) for r in self.ledger()],
                                  [("egress-guard.sh", "break"), ("egress-guard.sh", "block")])
@@ -676,8 +677,8 @@ class Around(Bench):
                         p.stdout.close()
                         p.stderr.close()
                         self.assertIn(said, err)
-                        got = {r["guard"]: r["outcome"] for r in self.calls(7)}
-                        self.assertEqual((len(got), got["egress-guard.sh"]), (7, "stopped"))
+                        got = {r["guard"]: r["outcome"] for r in self.calls(len(SHELL))}
+                        self.assertEqual((len(got), got["egress-guard.sh"]), (len(SHELL), "stopped"))
                         for pid in self.words(pids):
                             for _ in range(100):
                                 try:
@@ -800,7 +801,7 @@ class Around(Bench):
                     self.assertEqual(p.returncode, rc, p.stderr)
                     if rc and "2>" not in shut:
                         self.assertIn("BLOCKED by ", p.stderr)
-        self.assertEqual({r["outcome"] for r in self.calls(20 * 7)}, {"allow", "block"}, "no guard broke for want of a stream")
+        self.assertEqual({r["outcome"] for r in self.calls(20 * len(SHELL))}, {"allow", "block"}, "no guard broke for want of a stream")
         # an ask that nobody can read is a refusal
         self.copy()
         self.body("egress-guard", "print('{\"hookSpecificOutput\": {\"permissionDecision\": \"ask\"}}')")
@@ -884,7 +885,7 @@ class Around(Bench):
                     self.assertNotIn("guard-broke", p.stderr)
         self.assertFalse(os.path.exists(mark), "text from the call was run")
         want = len(odd) * 5
-        self.assertEqual(len(self.calls(want * 7)), want * 7, "every row is whole, and one line")
+        self.assertEqual(len(self.calls(want * len(SHELL))), want * len(SHELL), "every row is whole, and one line")
         self.assertEqual(len(read_rows(self.logs, "started-*.jsonl")), want)
         names = {n.split("-20")[0] for n in os.listdir(self.logs)}
         self.assertEqual(names, {"activity", "calls", "started", "ledger.jsonl"}, "no field names a file")
@@ -904,7 +905,7 @@ class Around(Bench):
             p.kill()
             self.assertEqual(p.wait(), -signal.SIGKILL)
         rows = read_rows(self.logs, "started-*.jsonl")
-        self.assertEqual([(r["tool_use_id"], len(r["guards"])) for r in rows], [("whole", 1), ("cut", 7)])
+        self.assertEqual([(r["tool_use_id"], len(r["guards"])) for r in rows], [("whole", 1), ("cut", len(SHELL))])
         self.assertNotIn("zq81", json.dumps(rows))
         self.assertEqual({r["tool_use_id"] for r in self.calls(1)}, {"whole"})
         # a start that cannot be written holds nothing up

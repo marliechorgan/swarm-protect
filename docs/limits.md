@@ -8,24 +8,47 @@ An agent that can write and run code can in principle do anything your user acco
 
 ## What the agent can do about a block
 
-- **Override it.** Claude can re-run many blocked commands with the prefix `CLAUDE_GUARD_OVERRIDE='why' `, and the reason is logged. It writes the commands, so this is a logged speed bump, not a lock. It is never accepted for protected folders, disks, backups or the agent's own rules, nor for anything when `CLAUDE_SAFETY_UNATTENDED=1` is set. See [Settings](install.md#settings).
+- **Override it.** Claude can re-run many blocked commands with the prefix `CLAUDE_GUARD_OVERRIDE='<reason>' `, and the reason is logged. It writes the commands, so this is a logged speed bump, not a lock. It is never accepted for protected folders, disks, backups or the agent's own rules, nor for anything when `CLAUDE_SAFETY_UNATTENDED=1` is set. See [Letting one command through](install.md#letting-one-command-through).
 - **Switch the plugin off,** if it is determined to: a plugin's hooks live in your settings. The macOS [managed install](../managed/) closes that. See [layer 5](layers.md).
 - **A policy from your organisation can replace the managed install.** Claude Code uses one source of managed settings: when your organisation's server or a device-management profile sends a policy, it ignores the settings file this package installs, hooks included. `/status` shows which source is active. Keep the plugin on there, or ask for these hooks to be added to that policy.
 
-## Cloud, database and deploy commands
+## Cloud and deploy commands
 
-`aws`, `kubectl`, `terraform`, `psql`, `redis-cli`, `vercel` and the like are not read for what they would destroy. Nor are commands that kill processes.
+`aws`, `gcloud`, `kubectl delete`, `terraform`, `vercel` and the like are not read for what they would destroy, and neither is a hosted database's own command line (`aws rds delete-db-instance`, `neonctl`, `turso`). Nor are commands that kill processes.
+
+## Database resets
+
+`data-guard` judges the command, not what it starts. It does not see:
+
+- **A script, a SQL file or a project's own command:** `npm run db:reset`, `make reset`, `psql -f reset.sql`, `mysql app < reset.sql`, `python reset.py`, or code in another language (`rails runner 'User.delete_all'`, `python -c "..."`).
+- **A volume shared with a test file.** `docker compose -f docker-compose.test.yml down -v` is allowed because of the file's name. Compose names the project after the folder, so a volume that both files declare under one name is one volume, and it goes. Give the tests a project of their own: `-p app-test`.
+- **SQL given to a database file:** `sqlite3 dev.db 'DROP TABLE users'`, and the same with `duckdb`.
+- **A real table with a word like `test` or `temp` in its name:** `TRUNCATE test_results`. And a `DELETE` whose `WHERE` matches every row (`WHERE id > 0`).
+- **A variable that arrives and is overruled:** `docker compose exec -e RAILS_ENV=test web rails db:reset` is allowed, but a `DATABASE_URL` set in the container wins in Rails. One in front of `sudo` is taken to arrive, though `sudo` usually drops it.
+- **Another machine named as a plain word** by a client inside a test project or a container named for tests: `sqlcmd -S db.example.net`, `mongosh db.example.net/app`.
+- **A test setting that may not have been made:** `grep -q CI .env && export RAILS_ENV=test` counts as made. After `[ ... ]`, `if` and in brackets it counts only as long as it holds. A condition with brackets of its own, `[[ $B =~ ^(ci|test)$ ]]`, `[ \( ... \) ]` or `(( CI ))`, is not seen as one, so what follows its `&&` counts as made.
+- **SQL that another tool writes:** `python manage.py sqlflush | psql app`.
+- **`sqlcmd` in two cases:** `IF EXISTS (...) ROLLBACK ELSE COMMIT` is taken for a roll-back, and `tcp:db.example.net` for a neighbour in a test project.
+- **`doppler run --preserve-env=NAME`:** every variable set in front is taken to arrive, not only those named.
+- **A login shell on the way:** `RAILS_ENV=test su - deploy -c 'rails db:reset'` is allowed, but the variable does not arrive.
+- **Tools it does not know,** and a tool started by one it does not know (`foreman run`, `dokku run`). `rails db:fixtures:load` empties the tables it fills, and is allowed.
+- **A variable that another machine or a container fills in:** `DB=app_test; ssh host 'dropdb "$DB"'` is read with the value given here.
+- **A long roll-back:** `rails db:rollback STEP=100`, `artisan migrate:rollback --step=1000`.
+- **Unnamed volumes:** `docker rm -v`, `docker compose rm -v`. And a delete inside a container that has the volume mounted.
+- **A restore over live data:** `pg_restore --clean`, `mongorestore --drop`.
+
+It also refuses some harmless work: a local development database you meant to rebuild (`supabase db reset`, `dropdb shop_dev`), Laravel's `migrate:fresh --env=testing` (without a `.env.testing` file it runs on the main database, which happened to someone), a load table with an ordinary name, a first `rails db:setup` (`db:prepare` does the same and spares a database that is there), a test database named in a loop, in both halves of an `if`, in a function, in a file the command loads (`. ./.env.test`), by a variable the command doesn't set (`psql -d "$DB"`) or as the default of one (`${CI_DATABASE_URL:-...app_test}`), `RAILS_ENV=test doppler run -- rails db:reset`, a workspace called `railway`, `sail`, `ddev` or `lando`, and a here-document that writes a script when the same line also runs a shell. For a test database, name it in the command; for the rest, Claude can ask you and use the [override prefix](install.md#letting-one-command-through).
 
 ## Speed
 
-- A shell command waits about 0.2 s for all seven guards: 0.18 s for `ls` and 0.24 s for a commit with a long message, at 0.19 s and 0.52 s of processor time (medians of seven, on one Mac at a load of 4 to 8). At a load of 85, `ls` waited 0.20 s.
+- A shell command waits about 0.2 s for all eight guards that judge one: 0.15 s for `ls` and 0.21 s for a commit with a long message, at 0.18 s and 0.60 s of processor time (middle values of 25 on one Mac at a load of about 13, version 0.9.0). In an earlier version, `ls` waited 0.20 s at a load of 85.
 - On a busy machine the wait is longer, and that is all: a guard that waits for its turn is not a reason to refuse. A shell command, edit or fetch before it runs is judged for as long as the machine needs.
 - What is limited is work. A command that takes a guard, or the second look, more than 20 seconds of processor time is refused as `[TOO_COMPLEX]`, harmful or not. The slowest honest command measured, about 230 KB of quoted code, took under 2.
 - So a command built to be slow can hold its own call for minutes on a busy machine before it is refused.
 - A tool call over 10 MB is refused, a file being written included. Write it in parts.
 - A guard that hangs without working is refused after 570 seconds, just before Claude Code's own limit of 600. Nothing shorter exists.
 - `guard-run.sh`, which runs `ingress-guard` and hooks you wire by hand, keeps its limits: 5 seconds on the clock for a guard, and for the whole call the hook's timeout less 5 seconds.
-- Remove a guard's name from the commands in `hooks/hooks.json` if you don't need it.
+- Remove a guard's name from `SHELL_GUARDS` in `guards/swarm-protect.sh`, or a hook from `hooks/hooks.json`, if you don't need it. An update puts it back.
 
 ## Re-spelled commands
 
@@ -80,6 +103,12 @@ Discarding everything is blocked, and the line is who made the list. **Files you
 A list that something narrows is allowed, however little it narrows it: a folder (`git diff --name-only -- docs`), another commit, `--diff-filter=U`, a filter such as `grep` or `head` (even `head -1000`), or an `if` or `case` that compares the name with something inside the loop. So is undoing a diff that was saved to a file first, since the file still holds the work.
 
 Not seen: a list kept in a file or built with `files=($(…))`, a list from `ls` or `find`, names handed on as `$0` or `$@` (`xargs sh -c 'git checkout -- "$@"' _`), old versions written to a temporary file and moved into place, and other tools that write the old files back (`git archive HEAD | tar x`).
+
+## Git aliases, and a reset with nothing to lose
+
+`git config alias.wipe 'reset --hard'` is refused, because `git wipe` would later run it unseen. Not seen: an alias that needs a word added to do harm (`alias.r reset`, then `git r --hard`), one written straight into `.gitconfig`, and one that was there already.
+
+`git reset --hard` is refused also when there is nothing uncommitted to lose. The guard reads the command, not the state of the repository. `git reset --keep` does the same there and is allowed.
 
 ## Links made by something else
 

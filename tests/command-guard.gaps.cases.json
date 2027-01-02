@@ -7828,5 +7828,41 @@
   {"name": "out of a protected folder, where to 8", "payload": {"tool_name": "Bash", "tool_input": {"command": "mv ~/Documents/a.txt ~/Projects/app/"}}, "expect": "block", "why": "the Trash, Downloads, and from the desktop into a project are ordinary; a temporary folder is emptied"},
   {"name": "to Downloads 1", "payload": {"tool_name": "Bash", "tool_input": {"command": "mv ~/.aws/credentials ~/Downloads/k"}}, "expect": "block", "why": "only from Documents and the desktop"},
   {"name": "to Downloads 2", "payload": {"tool_name": "Bash", "tool_input": {"command": "mv ~/.config/gh/hosts.yml ~/Downloads/"}}, "expect": "block", "why": "only from Documents and the desktop"},
-  {"name": "to Downloads 3", "payload": {"tool_name": "Bash", "tool_input": {"command": "mv ~/Desktop/a.pdf ~/Downloads/"}}, "expect": "allow", "why": "only from Documents and the desktop"}
+  {"name": "to Downloads 3", "payload": {"tool_name": "Bash", "tool_input": {"command": "mv ~/Desktop/a.pdf ~/Downloads/"}}, "expect": "allow", "why": "only from Documents and the desktop"},
+  {
+    "name": "override with a short reason says what is wanting",
+    "payload": {
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "CLAUDE_GUARD_OVERRIDE='why' rm -rf /srv/www/old"
+      }
+    },
+    "expect": "block",
+    "says": "it needs a reason of 8 characters or more, in single quotes",
+    "why": "copied from an example, it got the same refusal again and no hint"
+  },
+  {
+    "name": "override in double quotes says what is wanting",
+    "payload": {
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "CLAUDE_GUARD_OVERRIDE=\"old build output, user asked\" rm -rf /srv/www/old"
+      }
+    },
+    "expect": "block",
+    "says": "it needs a reason of 8 characters or more, in single quotes",
+    "why": "the quotes are the fault, not the reason"
+  },
+  {
+    "name": "a short override before a hard floor still says there is none",
+    "payload": {
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "CLAUDE_GUARD_OVERRIDE='why' rm -rf ~/Documents"
+      }
+    },
+    "expect": "block",
+    "says": "no override exists",
+    "why": "a longer reason would not help"
+  }
 ]

@@ -2377,6 +2377,8 @@ pub(crate) fn judge(data: &Value, command: Option<&str>, settings: &Settings, _t
         "This is a hard floor: no override exists.\n"
     } else if settings.unattended {
         "This session is unattended, so the override is refused: leave it for a person.\n"
+    } else if spelled.trim_start().starts_with("CLAUDE_GUARD_OVERRIDE=") {
+        "The override in front was not accepted: it needs a reason of 8 characters or more, in single quotes.\n"
     } else {
         ""
     };

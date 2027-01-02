@@ -265,7 +265,7 @@ _folder_there() {
 _read_settings() {
   local f text cfg=""
   SETTINGS=""
-  case "${GUARD##*/}" in listen-bind-guard.sh|ingress-guard.sh) return 0 ;; esac      # they read no settings
+  case "${GUARD##*/}" in listen-bind-guard.sh|data-guard.sh|ingress-guard.sh) return 0 ;; esac      # they read no settings
   for f in "${CLAUDE_SAFETY_CONFIG:-}" "${CLAUDE_PLUGIN_DATA:+$CLAUDE_PLUGIN_DATA/config.json}" ~/.config/claude-safety/config.json; do
     if [ -n "$f" ] && [ -f "$f" ]; then cfg="$f"; break; fi
   done

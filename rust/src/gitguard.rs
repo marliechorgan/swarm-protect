@@ -846,12 +846,29 @@ pub fn message(cls: &'static str) -> Hit {
             "`git update-ref -d` deletes a ref directly, skipping every safety check.",
             "use `git branch -d` or `git tag -d` after confirming the commits are reachable elsewhere.".into(),
         ),
+        "saved-alias" => (
+            "this saves a git command that destroys work under another name, which runs it later unseen.",
+            "leave the alias out. If the user wants it, they can add it themselves.".into(),
+        ),
         _ => (
             "this rewrites commits across the history; the old commits survive only in reflogs and backups.",
             "ask the user first. They can run it themselves on a fresh clone, after the work is committed and pushed.".into(),
         ),
     };
     Hit { cls, what: what.to_string(), instead }
+}
+
+/// The command that `git config alias.NAME COMMAND` saves under another name, or "": it reads or takes out.
+fn saved_alias(args: &[String]) -> &str {
+    for (k, a) in args.iter().enumerate() {
+        if a.starts_with("--get") || a.starts_with("--unset") || (k == 0 && (a == "get" || a == "unset")) {
+            return "";
+        }
+        if a.to_lowercase().starts_with("alias.") {
+            return args.get(k + 1).map_or("", |v| strip(v));
+        }
+    }
+    ""
 }
 
 fn branch_reset_target(sub: &str, args: &[String]) -> Option<Option<String>> {
@@ -1864,6 +1881,22 @@ impl<'a> Guard<'a> {
                 w.extend_from_slice(args);
                 return self.judge_git(env, &w, cwd, depth + 1, moved);
             }
+        }
+        let saved = if sub == "config" && depth < 3 { saved_alias(args) } else { "" };
+        if !saved.is_empty() {
+            self.take(saved.len() + words.len())?;
+            let hit = match saved.strip_prefix('!') {
+                Some(shell) => self.find(shell, cwd, depth + 1),
+                None => pyutil::split(saved).map_err(Fail::from).and_then(|more| {
+                    let mut w = words[..1].to_vec();
+                    w.extend(more);
+                    self.judge_git(&Assigns::new(), &w, cwd, depth + 1, moved)
+                }),
+            };
+            return match hit {
+                Err(Fail::Unsure) => Ok(None), // git cannot split it either
+                other => Ok(other?.map(|_| "saved-alias")),
+            };
         }
         self.judge(&sub, args, &config, cwd)
     }

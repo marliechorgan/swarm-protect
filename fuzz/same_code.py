@@ -1,11 +1,14 @@
-"""same_code.py ROOT OLD_ROOT: only the guards named in MEANT differ from the last release. The Python in every other guard is the last
+"""same_code.py ROOT OLD_ROOT: only the guards named in MEANT differ from the last release, and only those in NEW were not in it. The Python in every other guard is the last
 release's, byte for byte, and so is lib/unmask.py unless UNMASK says it is meant to change. Exit 1 when that is not so, or when something
 named as changed has not: then the list is an old one. MEANT is brought up to date for each release; empty means a release that changes no rule."""
+import glob
+import os
 import sys
 
 GUARDS = "command config credential egress git icloud-walk listen-bind".split()
-MEANT = {"command", "egress", "git"}      # 0.8.0: a letter whose small form is two characters
-UNMASK = True                  # 0.8.0: programs in other languages, base64 with text after its padding
+MEANT = {"command", "git", "listen-bind"}            # 0.9.0: an override that was not accepted says so; a saved alias; --host 0
+NEW = {"data"}                 # 0.9.0
+UNMASK = True                  # 0.9.0: the variables that say which database a command acts on stay in its plain spelling
 
 def read(path):
     with open(path, encoding="utf-8") as fh:
@@ -18,8 +21,14 @@ def python(path):
     return text[text.rindex("<<'PY'\n"):text.rindex("\nPY\n")]
 
 
+def guards(root):
+    return {os.path.basename(f)[:-len("-guard.sh")] for f in glob.glob(root + "/guards/*-guard.sh")}
+
+
 def main(new, old):
-    bad = 0
+    added, gone = guards(new) - guards(old), guards(old) - guards(new)
+    bad = added != NEW or bool(gone)
+    print("guards that are new: %s; gone: %s%s" % (", ".join(sorted(added)) or "none", ", ".join(sorted(gone)) or "none", ": NOT AS MEANT" if bad else ", as meant"))
     for g in GUARDS:
         f = "/guards/%s-guard.sh" % g
         a, b = python(new + f), python(old + f)

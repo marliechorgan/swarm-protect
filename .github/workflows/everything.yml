@@ -18,8 +18,8 @@ defaults:
   run:
     shell: bash      # with pipefail: a check that fails before a | is a failure
 env:
-  LAST: v0.7.1
-  KEPT_RUN: "51203379711"      # the round that released LAST: fuzz/reuse.py takes over its macOS answers
+  LAST: v0.8.0
+  KEPT_RUN: "51489638802"      # the round that released LAST: fuzz/reuse.py takes over its macOS answers
   BARE: v0.6.5                 # the last release that ran planted copies and missed changed settings: the checks for both must be red on it
 jobs:
   gate:
@@ -37,7 +37,7 @@ jobs:
           - python3 tests/run_cases.py
           - python3 tests/test_guard_run_plain.py && python3 tests/test_guard_run.py && python3 tests/test_links_on_disk.py && python3 tests/test_unreadable.py && python3 tests/test_file_tools.py && python3 tests/test_work_grows.py && python3 tests/test_reader_faults.py && python3 tests/test_open_quote.py && python3 tests/test_pieces.py && python3 tests/test_perl_wrapper.py && python3 tests/test_setup.py && python3 tests/test_docs.py
           - python3 tests/test_judge.py
-          - python3 test-kit/probe.py --guard guards/command-guard.sh --guard guards/config-guard.sh --guard guards/egress-guard.sh --guard guards/git-guard.sh --guard guards/listen-bind-guard.sh --guard guards/icloud-walk-guard.sh --guard guards/credential-guard.sh
+          - python3 test-kit/probe.py --guard guards/command-guard.sh --guard guards/config-guard.sh --guard guards/egress-guard.sh --guard guards/git-guard.sh --guard guards/listen-bind-guard.sh --guard guards/icloud-walk-guard.sh --guard guards/credential-guard.sh --guard guards/data-guard.sh
         include:
           - {os: ubuntu-latest, run: python3 tests/plant_breaks.py}
     runs-on: ${{ matrix.os }}
@@ -429,17 +429,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {fetch-depth: 0}
-      - name: From nothing and from three older releases, side by side; and once with a fault planted, which must be seen
+      - name: From nothing and from four older releases, side by side; and once with a fault planted, which must be seen
         run: |
-          for v in v0.6.1 v0.6.5 v0.7.1; do git worktree add -q "$RUNNER_TEMP/$v" $v; done
+          for v in v0.6.1 v0.6.5 v0.7.1 v0.8.0; do git worktree add -q "$RUNNER_TEMP/$v" $v; done
           python3 fuzz/installer.py . fresh > fresh.txt 2>&1 & a=$!
           python3 fuzz/installer.py . v0.6.1 "$RUNNER_TEMP/v0.6.1" > v0.6.1.txt 2>&1 & b=$!
           python3 fuzz/installer.py . v0.6.5 "$RUNNER_TEMP/v0.6.5" > v0.6.5.txt 2>&1 & c=$!
           python3 fuzz/installer.py . v0.7.1 "$RUNNER_TEMP/v0.7.1" > v0.7.1.txt 2>&1 & d=$!
           python3 fuzz/installer.py . v0.7.1 "$RUNNER_TEMP/v0.7.1" --control > planted.txt 2>&1 & e=$!
+          python3 fuzz/installer.py . v0.8.0 "$RUNNER_TEMP/v0.8.0" > v0.8.0.txt 2>&1 & f=$!
           bad=0
-          for p in $a $b $c $d $e; do wait $p || bad=1; done
-          for f in fresh v0.6.1 v0.6.5 v0.7.1 planted; do echo "=== $f"; cat $f.txt; done
+          for p in $a $b $c $d $e $f; do wait $p || bad=1; done
+          for f in fresh v0.6.1 v0.6.5 v0.7.1 v0.8.0 planted; do echo "=== $f"; cat $f.txt; done
           exit $bad
   verdict:
     name: 9 every job finished and is green

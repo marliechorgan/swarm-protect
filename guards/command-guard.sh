@@ -3417,6 +3417,8 @@ def main():
     msg = ["BLOCKED by %s [%s]: %s." % (GUARD, cls, reason), REMEDY.get(cls, REMEDY["PROTECTED"])]
     if cls == SOFT and unattended:
         msg.append("This session is unattended, so the override is refused: leave it for a person.")
+    elif cls == SOFT and re.match(r"\s*CLAUDE_GUARD_OVERRIDE=", command):
+        msg.append("The override in front was not accepted: it needs a reason of 8 characters or more, in single quotes.")
     elif cls != SOFT:
         msg.append("This is a hard floor: no override exists.")
     sys.stderr.write("\n".join(msg) + "\n")
